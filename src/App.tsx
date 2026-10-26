@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import useSWR from 'swr';
 import {
   RefreshCw,
@@ -12,7 +12,18 @@ import {
   User,
   LogIn,
   LogOut,
+  Building2,
+  Bus,
+  ChevronDown,
+  ChevronUp,
+  Palette,
+  Gauge,
+  LocateFixed,
+  X,
+  Search,
 } from 'lucide-react';
+import { useGpsLocation } from './hooks/useGpsLocation';
+import { GpsNearbyRoutesCard } from './components/panels/GpsNearbyRoutesCard';
 import {
   fetchEnvConfigStatus,
   fetchMtaDepotsAndRoutes,
@@ -70,12 +81,32 @@ export default function App() {
   const [selectedVehicleRef, setSelectedVehicleRef] = useState<string | null>(null);
   const [hoveredRouteId, setHoveredRouteId] = useState<string | null>(null);
   const [leftTab, setLeftTab] = useState<LeftSidebarTab>('DEPOT_COMMAND');
+  const [mobileTab, setMobileTab] = useState<'MAP' | 'PANEL'>('MAP');
+  const [mobileOverlay, setMobileOverlay] = useState<'NONE' | 'LEGEND' | 'SPEED' | 'GPS'>('NONE');
+  const [isLayerControlsOpen, setIsLayerControlsOpen] = useState<boolean>(false);
+
+  // GPS Location & Nearby Routes Hook
+  const gps = useGpsLocation();
+  const [gpsCenterTrigger, setGpsCenterTrigger] = useState<number>(0);
 
   const [buildingOpacity, setBuildingOpacity] = useState<number>(0.25);
-  const [showBuildings, setShowBuildings] = useState<boolean>(false);
+  const [showBuildings, setShowBuildings] = useState<boolean>(true);
   const [showRouteShapes, setShowRouteShapes] = useState<boolean>(true);
   const [showStops, setShowStops] = useState<boolean>(true);
+  const [routeShapeFilter, setRouteShapeFilter] = useState<string>('');
   const [cameraPreset, setCameraPreset] = useState<CameraPresetMode>('STREET_3D');
+
+  // Count of routes matching the routeShapeFilter
+  const matchingRouteCount = useMemo(() => {
+    const q = routeShapeFilter.trim().toLowerCase();
+    if (!q) return ROUTE_CATALOG.length;
+    return ROUTE_CATALOG.filter(
+      (def) =>
+        def.route.shortName.toLowerCase().includes(q) ||
+        def.route.id.toLowerCase().includes(q) ||
+        (def.route.longName && def.route.longName.toLowerCase().includes(q))
+    ).length;
+  }, [routeShapeFilter]);
   const [cameraResetTrigger, setCameraResetTrigger] = useState<number>(0);
   const [renderEngine, setRenderEngine] = useState<'NYC_3D_CACHE' | 'GOOGLE_MAPS_WEBGL'>(
     'GOOGLE_MAPS_WEBGL'
@@ -175,9 +206,40 @@ export default function App() {
     }
   );
 
-  const activities =
+  const rawActivities =
     siriPayload?.Siri?.ServiceDelivery?.VehicleMonitoringDelivery?.[0]?.VehicleActivity ??
     fallbackSiriPayload.Siri.ServiceDelivery.VehicleMonitoringDelivery[0].VehicleActivity;
+
+  const activities = useMemo(() => {
+    const seen = new Set<string>();
+    return rawActivities.filter((a) => {
+      const ref = a?.MonitoredVehicleJourney?.VehicleRef;
+      if (!ref || seen.has(ref)) return false;
+      seen.add(ref);
+      return true;
+    });
+  }, [rawActivities]);
+
+  // Filter activities to nearby routes when GPS is active and user wants map focused on their location
+  const displayActivities = useMemo(() => {
+    if (
+      gps.filterMapToNearby &&
+      gps.isGpsActive &&
+      gps.nearbyRoutes.length > 0 &&
+      selectedRouteId === 'ALL'
+    ) {
+      const nearbyRouteIds = new Set(
+        gps.nearbyRoutes.flatMap((m) => [m.routeDef.route.id, m.routeDef.route.shortName])
+      );
+      const filtered = activities.filter(
+        (a) =>
+          nearbyRouteIds.has(a.MonitoredVehicleJourney.LineRef) ||
+          nearbyRouteIds.has(a.MonitoredVehicleJourney.PublishedLineName)
+      );
+      return filtered.length > 0 ? filtered : activities;
+    }
+    return activities;
+  }, [activities, gps.filterMapToNearby, gps.isGpsActive, gps.nearbyRoutes, selectedRouteId]);
 
   const fallbackJourneyTrace = useMemo(
     () => (selectedVehicleRef ? generateMonitoredVehicleJourneyTrace(selectedVehicleRef) : null),
@@ -232,25 +294,46 @@ export default function App() {
     return generateObaScheduleForRoute(effectiveScheduleRouteId);
   }, [obaScheduleRes, effectiveScheduleRouteId]);
 
-  const handleSelectDepot = (depotId: string) => {
+  const handleSelectDepot = useCallback((depotId: string) => {
     setSelectedDepotId(depotId);
     setSelectedRouteId('ALL');
     setSelectedVehicleRef(null);
-  };
+  }, []);
 
-  const handleSelectRoute = (routeId: string) => {
-    setSelectedRouteId(routeId);
-    if (routeId !== 'ALL') {
-      const routeObj = routes.find((r) => r.id === routeId || r.shortName === routeId);
-      if (routeObj && selectedDepotId !== 'ALL' && routeObj.depotId !== selectedDepotId) {
-        setSelectedDepotId(routeObj.depotId);
+  const handleSelectRoute = useCallback(
+    (routeId: string) => {
+      setSelectedRouteId(routeId);
+      if (routeId !== 'ALL') {
+        const routeObj = routes.find((r) => r.id === routeId || r.shortName === routeId);
+        if (routeObj && selectedDepotId !== 'ALL' && routeObj.depotId !== selectedDepotId) {
+          setSelectedDepotId(routeObj.depotId);
+        }
       }
-    }
-  };
+    },
+    [routes, selectedDepotId]
+  );
 
-  const handleSelectVehicle = (vehicleRef: string | null) => {
+  const handleSelectVehicle = useCallback((vehicleRef: string | null) => {
     setSelectedVehicleRef(vehicleRef);
-  };
+  }, []);
+
+  const handleSelectRouteFromPanel = useCallback(
+    (routeId: string) => {
+      handleSelectRoute(routeId);
+      setMobileTab('MAP');
+    },
+    [handleSelectRoute]
+  );
+
+  const handleSelectVehicleFromPanel = useCallback(
+    (vehicleRef: string | null) => {
+      handleSelectVehicle(vehicleRef);
+      if (vehicleRef) {
+        setMobileTab('MAP');
+      }
+    },
+    [handleSelectVehicle]
+  );
 
   const clientGoogleMapsKey =
     (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ||
@@ -292,31 +375,57 @@ export default function App() {
             <span>MetroGlass NYC</span>
           </a>
 
-          {/* Primary View Switcher: Live Map vs Admin Dashboard */}
-          <div className="flex items-center p-1 bg-slate-900 border border-slate-800 rounded-lg">
+          {/* Primary View Switcher: 2D Map vs 3D Map vs Administration */}
+          <div
+            role="group"
+            aria-label="Workspace and Map View Switcher"
+            className="flex items-center p-1 bg-slate-900/95 border border-slate-800 rounded-lg gap-1"
+          >
             <button
               type="button"
-              onClick={() => setActiveView('LIVE_MAP')}
-              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
-                activeView === 'LIVE_MAP'
+              onClick={() => {
+                setActiveView('LIVE_MAP');
+                setRenderEngine('GOOGLE_MAPS_WEBGL');
+              }}
+              title="Interactive 2D Street Map"
+              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                activeView === 'LIVE_MAP' && renderEngine === 'GOOGLE_MAPS_WEBGL'
                   ? 'bg-sky-400 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-white'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
               }`}
             >
               <Compass className="w-3.5 h-3.5" />
-              <span>Live Map</span>
+              <span>2D Map</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveView('LIVE_MAP');
+                setRenderEngine('NYC_3D_CACHE');
+                setShowBuildings(true);
+              }}
+              title="Interactive 3D Digital Twin Map"
+              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
+                activeView === 'LIVE_MAP' && renderEngine === 'NYC_3D_CACHE'
+                  ? 'bg-sky-400 text-slate-950 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span>3D Map</span>
             </button>
             <button
               type="button"
               onClick={() => setActiveView('ADMIN_DASHBOARD')}
-              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors ${
+              title="Operations & Depot Administration"
+              className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-all cursor-pointer ${
                 activeView === 'ADMIN_DASHBOARD'
                   ? 'bg-sky-400 text-slate-950 shadow-sm'
-                  : 'text-slate-400 hover:text-white'
+                  : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
               }`}
             >
               <Shield className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Administration</span>
+              <span className="hidden sm:inline">Administration</span>
             </button>
           </div>
         </div>
@@ -435,13 +544,19 @@ export default function App() {
             routeStops={routeStops}
             routeSchedule={routeSchedule}
             onSelectDepot={handleSelectDepot}
-            onSelectRoute={handleSelectRoute}
-            onSelectVehicle={handleSelectVehicle}
+            onSelectRoute={handleSelectRouteFromPanel}
+            onSelectVehicle={handleSelectVehicleFromPanel}
             onChangeTab={setLeftTab}
+            onSwitchToMap={() => setMobileTab('MAP')}
+            className={mobileTab === 'MAP' ? 'hidden lg:flex' : 'flex'}
           />
 
           {/* Center: 3D Cityscape Viewport */}
-          <main className="flex-1 relative h-full min-w-0 overflow-hidden">
+          <main
+            className={`flex-1 relative h-full min-w-0 overflow-hidden ${
+              mobileTab === 'PANEL' ? 'hidden lg:block' : 'block'
+            }`}
+          >
             {/* Top-Docked Transit Alert Bulletins */}
             <TransitAlertBannerOverlay
               alerts={transitAlerts}
@@ -453,7 +568,7 @@ export default function App() {
               <GoogleMapsWebGLCanvas
                 apiKey={clientGoogleMapsKey}
                 mapId="DEMO_MAP_ID"
-                activities={activities}
+                activities={displayActivities}
                 selectedDepot={selectedDepot}
                 selectedRouteId={selectedRouteId}
                 selectedVehicleRef={selectedVehicleRef}
@@ -465,14 +580,22 @@ export default function App() {
                 showStops={showStops}
                 hoveredRouteId={hoveredRouteId}
                 sponsoredCampaigns={adwordsCampaigns}
+                userLocation={gps.userLocation}
+                gpsCenterTrigger={gpsCenterTrigger}
+                cameraResetTrigger={cameraResetTrigger}
+                routeShapeFilter={routeShapeFilter}
                 onSelectVehicle={handleSelectVehicle}
                 onSelectDepot={handleSelectDepot}
                 onSelectRoute={handleSelectRoute}
                 onHoverRoute={setHoveredRouteId}
+                onSwitchTo3DMap={() => {
+                  setRenderEngine('NYC_3D_CACHE');
+                  setShowBuildings(true);
+                }}
               />
             ) : (
               <NYC3DCityscapeCanvas
-                activities={activities}
+                activities={displayActivities}
                 selectedDepot={selectedDepot}
                 selectedRouteId={selectedRouteId}
                 selectedVehicleRef={selectedVehicleRef}
@@ -485,6 +608,9 @@ export default function App() {
                 cameraPreset={cameraPreset}
                 hoveredRouteId={hoveredRouteId}
                 sponsoredCampaigns={adwordsCampaigns}
+                userLocation={gps.userLocation}
+                gpsCenterTrigger={gpsCenterTrigger}
+                routeShapeFilter={routeShapeFilter}
                 onSelectVehicle={handleSelectVehicle}
                 onSelectRoute={handleSelectRoute}
                 onSelectDepot={handleSelectDepot}
@@ -493,81 +619,185 @@ export default function App() {
               />
             )}
 
-          {/* Top-Left Floating 3D Building Transparency & Layer Controls HUD */}
-          <div className="absolute top-4 left-4 z-30 flex flex-wrap items-center gap-2 pointer-events-auto">
-            <div className="px-3.5 py-2.5 rounded-lg bg-slate-950/80 backdrop-blur-md border border-slate-800/90 shadow-lg flex flex-wrap items-center gap-4">
-              <div className="flex items-center gap-2.5">
-                <Eye className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <label
-                  htmlFor="building-opacity-slider"
-                  className="text-xs font-medium text-slate-200 whitespace-nowrap"
-                >
-                  3D Glass Transparency:
-                </label>
-                <input
-                  id="building-opacity-slider"
-                  type="range"
-                  min={15}
-                  max={85}
-                  step={5}
-                  value={Math.round(buildingOpacity * 100)}
-                  onChange={(e) => setBuildingOpacity(Number(e.target.value) / 100)}
-                  className="w-24 accent-sky-400 cursor-pointer"
-                />
-                <span className="font-mono text-xs font-semibold text-sky-400 tabular-nums w-9">
-                  {Math.round(buildingOpacity * 100)}%
-                </span>
-              </div>
+            {/* Top-Left Floating Controls: GPS Nearby Routes & 3D Layer Options */}
+            <div className="absolute top-3 sm:top-4 left-3 sm:left-4 z-40 flex items-center gap-2 pointer-events-auto">
+              <GpsNearbyRoutesCard
+                userLocation={gps.userLocation}
+                isLocating={gps.isLocating}
+                gpsError={gps.gpsError}
+                isGpsActive={gps.isGpsActive}
+                nearbyRoutes={gps.nearbyRoutes}
+                nearestDepot={gps.nearestDepot}
+                filterRadiusMeters={gps.filterRadiusMeters}
+                filterMapToNearby={gps.filterMapToNearby}
+                presets={gps.presets}
+                selectedRouteId={selectedRouteId}
+                onRequestGps={gps.requestCurrentPosition}
+                onSelectPreset={gps.setPresetLocation}
+                onClearGps={gps.clearGps}
+                onSelectRoute={handleSelectRoute}
+                onSetRadius={gps.setFilterRadiusMeters}
+                onToggleFilterMap={gps.setFilterMapToNearby}
+                onRecenterGps={() => setGpsCenterTrigger((c) => c + 1)}
+              />
 
-              <span aria-hidden="true" className="text-slate-700 hidden sm:inline">
-                |
-              </span>
+              {/* 3D Layers Toggle Button */}
+              <button
+                type="button"
+                onClick={() => setIsLayerControlsOpen((v) => !v)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl backdrop-blur-md border text-xs font-semibold shadow-xl active:scale-95 transition-all cursor-pointer ${
+                  routeShapeFilter.trim()
+                    ? 'bg-sky-500/20 text-sky-300 border-sky-400'
+                    : 'bg-slate-950/90 hover:bg-slate-900 border-slate-700/80 text-sky-400'
+                }`}
+                title="Toggle 3D Glass Opacity and Map Layers"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Layers</span>
+                {routeShapeFilter.trim() && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
+                )}
+                {isLayerControlsOpen ? (
+                  <ChevronUp className="w-3 h-3 text-slate-400" />
+                ) : (
+                  <ChevronDown className="w-3 h-3 text-slate-400" />
+                )}
+              </button>
+            </div>
 
-              <div className="flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-slate-400 mr-0.5 shrink-0" />
-                <button
-                  type="button"
-                  onClick={() => setShowBuildings((v) => !v)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
-                    showBuildings
-                      ? 'bg-sky-500/20 text-sky-300 border-sky-500/60'
-                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                  }`}
-                >
-                  3D Buildings
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowRouteShapes((v) => !v)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
-                    showRouteShapes
-                      ? 'bg-sky-500/20 text-sky-300 border-sky-500/60'
-                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                  }`}
-                >
-                  Route Shapes
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowStops((v) => !v)}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 ${
-                    showStops
-                      ? 'bg-sky-500/20 text-sky-300 border-sky-500/60'
-                      : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
-                  }`}
-                >
-                  Stops
-                </button>
-              </div>
-
-              {selectedDepot && (
-                <>
-                  <span aria-hidden="true" className="text-slate-700 hidden sm:inline">
-                    |
+            {/* Collapsible 3D Layer Controls Dropdown */}
+            {isLayerControlsOpen && (
+              <div className="absolute top-14 left-3 sm:left-4 z-50 p-3 rounded-2xl bg-slate-950/95 backdrop-blur-xl border border-slate-700/80 shadow-2xl flex flex-col gap-3 text-xs w-76 sm:w-84 pointer-events-auto animate-in fade-in zoom-in-95 duration-150">
+                <div className="flex items-center justify-between pb-1.5 border-b border-slate-800">
+                  <span className="font-bold text-white flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5 text-sky-400" />
+                    <span>3D Display Options</span>
                   </span>
-                  <div className="flex items-center gap-1.5 text-xs">
-                    <span className="font-mono text-amber-300 bg-amber-950/60 border border-amber-600/40 px-2 py-0.5 rounded font-semibold">
-                      Depot: {selectedDepot.name} ({selectedDepot.code})
+                  <button
+                    type="button"
+                    onClick={() => setIsLayerControlsOpen(false)}
+                    className="p-1 text-slate-400 hover:text-white rounded"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-1.5 text-slate-300">
+                    <Eye className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <label htmlFor="building-opacity-slider" className="font-medium whitespace-nowrap">
+                      3D Glass Opacity:
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="building-opacity-slider"
+                      type="range"
+                      min={15}
+                      max={85}
+                      step={5}
+                      value={Math.round(buildingOpacity * 100)}
+                      onChange={(e) => setBuildingOpacity(Number(e.target.value) / 100)}
+                      className="w-20 accent-sky-400 cursor-pointer"
+                    />
+                    <span className="font-mono font-semibold text-sky-400 tabular-nums w-8 text-right">
+                      {Math.round(buildingOpacity * 100)}%
+                    </span>
+                  </div>
+                </div>
+
+                {/* Route Tubes & Stops Section with Text-Based Filter Input */}
+                <div className="flex flex-col gap-2 pt-2 border-t border-slate-800/80">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-slate-200 flex items-center gap-1">
+                      <Bus className="w-3.5 h-3.5 text-sky-400" />
+                      <span>Route Tubes & Stops</span>
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-400">
+                      {routeShapeFilter.trim()
+                        ? `${matchingRouteCount} of ${ROUTE_CATALOG.length} visible`
+                        : `${ROUTE_CATALOG.length} routes`}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowBuildings((v) => !v)}
+                      className={`flex-1 py-1 px-2 text-xs font-medium rounded-lg border transition-colors ${
+                        showBuildings
+                          ? 'bg-sky-500/20 text-sky-300 border-sky-500/60 font-semibold'
+                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                      }`}
+                    >
+                      3D Buildings
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowRouteShapes((v) => !v)}
+                      className={`flex-1 py-1 px-2 text-xs font-medium rounded-lg border transition-colors ${
+                        showRouteShapes
+                          ? 'bg-sky-500/20 text-sky-300 border-sky-500/60 font-semibold'
+                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                      }`}
+                    >
+                      Route Tubes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowStops((v) => !v)}
+                      className={`flex-1 py-1 px-2 text-xs font-medium rounded-lg border transition-colors ${
+                        showStops
+                          ? 'bg-sky-500/20 text-sky-300 border-sky-500/60 font-semibold'
+                          : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'
+                      }`}
+                    >
+                      Stops
+                    </button>
+                  </div>
+
+                  {/* Text-based filter input field for route shapes and stops */}
+                  <div className="relative flex items-center mt-1">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={routeShapeFilter}
+                      onChange={(e) => setRouteShapeFilter(e.target.value)}
+                      placeholder="Filter shapes by ID/name (e.g. Q44, M15, B62)..."
+                      className="w-full pl-8 pr-7 py-1.5 bg-slate-900/90 border border-slate-700/80 focus:border-sky-400 focus:ring-1 focus:ring-sky-400/40 rounded-lg text-xs text-slate-100 placeholder:text-slate-500 outline-none font-mono transition-all"
+                    />
+                    {routeShapeFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setRouteShapeFilter('')}
+                        title="Clear route filter"
+                        className="absolute right-2 p-0.5 text-slate-400 hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {routeShapeFilter.trim() && (
+                    <div className="flex items-center justify-between text-[11px] px-1 font-mono">
+                      <span className="text-sky-400 font-semibold">
+                        {matchingRouteCount} matching {matchingRouteCount === 1 ? 'route' : 'routes'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setRouteShapeFilter('')}
+                        className="text-slate-400 hover:text-sky-300 underline cursor-pointer"
+                      >
+                        Reset Filter
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {selectedDepot && (
+                  <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
+                    <span className="font-mono text-amber-300 bg-amber-950/60 border border-amber-600/40 px-2 py-0.5 rounded font-semibold truncate">
+                      Depot: {selectedDepot.name}
                     </span>
                     <button
                       type="button"
@@ -575,25 +805,24 @@ export default function App() {
                         handleSelectDepot('ALL');
                         handleSelectRoute('ALL');
                       }}
-                      className="text-[11px] text-sky-400 hover:text-sky-300 underline font-medium"
+                      className="text-[11px] text-sky-400 hover:text-sky-300 underline font-medium ml-2 shrink-0"
                     >
-                      Clear Filter
+                      Clear
                     </button>
                   </div>
-                </>
-              )}
-            </div>
-          </div>
+                )}
+              </div>
+            )}
 
-          {/* Top-Right Floating SIRI Polling Controls */}
-          <div className="absolute top-4 right-4 z-30 flex items-center gap-2 pointer-events-auto">
-            <div className="px-3 py-2 rounded-lg bg-slate-950/80 backdrop-blur-md border border-slate-800/90 shadow-lg flex items-center gap-3 text-xs">
+          {/* Top-Right Floating SIRI Feed Polling Controls */}
+          <div className="hidden sm:flex absolute top-3 sm:top-4 right-2 sm:right-4 z-30 items-center gap-2 pointer-events-auto">
+            <div className="px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-slate-950/90 backdrop-blur-md border border-slate-700/80 shadow-xl flex items-center gap-2 sm:gap-2.5 text-xs shrink-0 whitespace-nowrap">
               <div className="text-slate-300 font-mono tabular-nums">
                 SIRI Poll:{' '}
                 <button
                   type="button"
                   onClick={() => setPollIntervalSec((p) => (p === 10 ? 15 : 10))}
-                  className="text-sky-400 hover:underline font-semibold"
+                  className="text-sky-400 hover:underline font-semibold cursor-pointer"
                   title="Toggle SIRI Polling Interval"
                 >
                   {pollIntervalSec}s
@@ -607,91 +836,80 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => refreshSiriNow()}
-                className="flex items-center gap-1.5 px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-200 hover:border-sky-500/60 transition-colors whitespace-nowrap shrink-0"
+                className="flex items-center gap-1.5 px-2 py-1 rounded bg-slate-900 border border-slate-800 text-slate-200 hover:border-sky-500/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <RefreshCw
                   className={`w-3 h-3 text-sky-400 ${isPollingSiri ? 'animate-spin' : ''}`}
                 />
                 <span>Sync Feed</span>
               </button>
+            </div>
+          </div>
 
-              {clientGoogleMapsKey && (
-                <>
-                  <span aria-hidden="true" className="text-slate-700">
-                    ·
-                  </span>
+          {/* Bottom-Center Floating 3D Camera Presets (Shown only in 3D Map mode) */}
+          {renderEngine === 'NYC_3D_CACHE' && (
+            <div className="hidden md:block absolute bottom-16 lg:bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
+              <div className="px-3 py-2 rounded-lg bg-slate-950/85 backdrop-blur-md border border-slate-800/90 shadow-xl flex items-center gap-2">
+                <Compass className="w-3.5 h-3.5 text-sky-400 shrink-0 mr-1" />
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() =>
-                      setRenderEngine((e) =>
-                        e === 'NYC_3D_CACHE' ? 'GOOGLE_MAPS_WEBGL' : 'NYC_3D_CACHE'
-                      )
-                    }
-                    className="px-2 py-1 rounded bg-slate-900 border border-slate-800 text-sky-300 hover:border-sky-400 whitespace-nowrap shrink-0"
+                    onClick={() => {
+                      setShowBuildings(true);
+                      setCameraPreset('STREET_3D');
+                    }}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      cameraPreset === 'STREET_3D'
+                        ? 'bg-sky-500 text-slate-950 font-semibold'
+                        : 'text-slate-300 hover:bg-slate-800'
+                    }`}
                   >
-                    {renderEngine === 'NYC_3D_CACHE'
-                      ? 'Switch to Google Maps Tiles'
-                      : 'Switch to 3D NYC Cache'}
+                    Street 3D (54°)
                   </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Bottom-Center Floating Camera Presets */}
-          <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-auto">
-            <div className="px-3 py-2 rounded-lg bg-slate-950/85 backdrop-blur-md border border-slate-800/90 shadow-xl flex items-center gap-2">
-              <Compass className="w-3.5 h-3.5 text-sky-400 shrink-0 mr-1" />
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setCameraPreset('STREET_3D')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    cameraPreset === 'STREET_3D'
-                      ? 'bg-sky-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  Street 3D (54°)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCameraPreset('ISOMETRIC_3D')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    cameraPreset === 'ISOMETRIC_3D'
-                      ? 'bg-sky-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  Skyline 3D (38°)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCameraPreset('TACTICAL_TOP')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    cameraPreset === 'TACTICAL_TOP'
-                      ? 'bg-sky-500 text-slate-950 font-semibold'
-                      : 'text-slate-300 hover:bg-slate-800'
-                  }`}
-                >
-                  Top-Down Plan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCameraPreset('STREET_3D');
-                    setCameraResetTrigger((c) => c + 1);
-                  }}
-                  className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Re-center</span>
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowBuildings(true);
+                      setCameraPreset('ISOMETRIC_3D');
+                    }}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      cameraPreset === 'ISOMETRIC_3D'
+                        ? 'bg-sky-500 text-slate-950 font-semibold'
+                        : 'text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    Skyline 3D (38°)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCameraPreset('TACTICAL_TOP');
+                    }}
+                    className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      cameraPreset === 'TACTICAL_TOP'
+                        ? 'bg-sky-500 text-slate-950 font-semibold'
+                        : 'text-slate-300 hover:bg-slate-800'
+                    }`}
+                  >
+                    Top-Down Plan
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCameraPreset('STREET_3D');
+                      setCameraResetTrigger((c) => c + 1);
+                    }}
+                    className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Re-center</span>
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
-          {/* Floating Route Color Legend Panel (maps colors to lines & distinguishes overlapping routes) */}
+          {/* Floating Route Color Legend Panel (maps colors to lines & distinguishes overlapping routes) - Desktop Only */}
           <RouteColorLegendPanel
             routes={routes}
             activities={activities}
@@ -702,10 +920,10 @@ export default function App() {
             onSelectRoute={handleSelectRoute}
             onSelectVehicle={handleSelectVehicle}
             onHoverRoute={setHoveredRouteId}
-            className="absolute bottom-4 left-4 z-30"
+            className="hidden lg:block absolute bottom-4 left-4 z-30"
           />
 
-          {/* D3 Real-Time Speed vs Historical Daily Average Analytics Panel in Bottom-Right Corner */}
+          {/* D3 Real-Time Speed vs Historical Daily Average Analytics Panel in Bottom-Right Corner - Desktop Only */}
           <RouteSpeedAnalyticsPanel
             routes={routes}
             activities={activities}
@@ -713,14 +931,166 @@ export default function App() {
             onSelectRoute={handleSelectRoute}
             selectedDepotId={selectedDepotId}
             onSelectDepot={handleSelectDepot}
-            className="absolute bottom-4 right-4 z-30"
+            className="hidden lg:block absolute bottom-4 right-4 z-30"
           />
+
+          {/* Mobile Bottom Quick-Access Floating Pills */}
+          <div className="lg:hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 pointer-events-auto">
+            <button
+              type="button"
+              onClick={() => {
+                if (!gps.isGpsActive) {
+                  gps.requestCurrentPosition();
+                }
+                setMobileOverlay((o) => (o === 'GPS' ? 'NONE' : 'GPS'));
+              }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold shadow-xl active:scale-95 transition-all cursor-pointer ${
+                mobileOverlay === 'GPS' || gps.isGpsActive
+                  ? 'bg-sky-500 text-slate-950 border-sky-400 font-bold'
+                  : 'bg-slate-950/90 border-slate-800 text-sky-400'
+              }`}
+            >
+              <LocateFixed className="w-3.5 h-3.5" />
+              <span>{gps.isGpsActive ? `GPS (${gps.nearbyRoutes.length})` : 'GPS Nearby'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileOverlay((o) => (o === 'LEGEND' ? 'NONE' : 'LEGEND'))}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold shadow-xl active:scale-95 transition-all cursor-pointer ${
+                mobileOverlay === 'LEGEND'
+                  ? 'bg-sky-500 text-slate-950 border-sky-400 font-bold'
+                  : 'bg-slate-950/90 border-slate-800 text-sky-400'
+              }`}
+            >
+              <Palette className="w-3.5 h-3.5" />
+              <span>Colors</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMobileOverlay((o) => (o === 'SPEED' ? 'NONE' : 'SPEED'))}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md border text-xs font-semibold shadow-xl active:scale-95 transition-all cursor-pointer ${
+                mobileOverlay === 'SPEED'
+                  ? 'bg-emerald-500 text-slate-950 border-emerald-400 font-bold'
+                  : 'bg-slate-950/90 border-slate-800 text-emerald-400'
+              }`}
+            >
+              <Gauge className="w-3.5 h-3.5" />
+              <span>Speed</span>
+            </button>
+          </div>
+
+          {/* Mobile Overlay Drawer: GPS Nearby Routes */}
+          {mobileOverlay === 'GPS' && (
+            <div className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end justify-center p-3 animate-in fade-in duration-200">
+              <div className="w-full max-w-sm max-h-[85vh] flex flex-col pointer-events-auto">
+                <GpsNearbyRoutesCard
+                  userLocation={gps.userLocation}
+                  isLocating={gps.isLocating}
+                  gpsError={gps.gpsError}
+                  isGpsActive={gps.isGpsActive}
+                  nearbyRoutes={gps.nearbyRoutes}
+                  nearestDepot={gps.nearestDepot}
+                  filterRadiusMeters={gps.filterRadiusMeters}
+                  filterMapToNearby={gps.filterMapToNearby}
+                  presets={gps.presets}
+                  selectedRouteId={selectedRouteId}
+                  onRequestGps={gps.requestCurrentPosition}
+                  onSelectPreset={gps.setPresetLocation}
+                  onClearGps={gps.clearGps}
+                  onSelectRoute={(r) => {
+                    handleSelectRoute(r);
+                    setMobileOverlay('NONE');
+                  }}
+                  onSetRadius={gps.setFilterRadiusMeters}
+                  onToggleFilterMap={gps.setFilterMapToNearby}
+                  onRecenterGps={() => {
+                    setGpsCenterTrigger((c) => c + 1);
+                    setMobileOverlay('NONE');
+                  }}
+                  className="w-full max-w-full shadow-2xl"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMobileOverlay('NONE')}
+                  className="mt-2 w-full py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-xs font-semibold text-slate-200 active:scale-98 transition-all"
+                >
+                  Close GPS Routes
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Mobile Overlay Drawer: Route Colors Legend */}
+          {mobileOverlay === 'LEGEND' && (
+            <div className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end justify-center p-3 animate-in fade-in duration-200">
+              <div className="w-full max-w-sm max-h-[82vh] flex flex-col pointer-events-auto">
+                <RouteColorLegendPanel
+                  routes={routes}
+                  activities={activities}
+                  selectedDepot={selectedDepot}
+                  selectedRouteId={selectedRouteId}
+                  selectedVehicleRef={selectedVehicleRef}
+                  hoveredRouteId={hoveredRouteId}
+                  onSelectRoute={(r) => {
+                    handleSelectRoute(r);
+                    setMobileOverlay('NONE');
+                  }}
+                  onSelectVehicle={(v) => {
+                    handleSelectVehicle(v);
+                    setMobileOverlay('NONE');
+                  }}
+                  onHoverRoute={setHoveredRouteId}
+                  className="w-full max-w-full shadow-2xl"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMobileOverlay('NONE')}
+                  className="mt-2 w-full py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-xs font-semibold text-slate-200 active:scale-98 transition-all"
+                >
+                  Close Route Colors
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Mobile Overlay Drawer: Route Speed Analytics */}
+          {mobileOverlay === 'SPEED' && (
+            <div className="lg:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end justify-center p-3 animate-in fade-in duration-200">
+              <div className="w-full max-w-sm max-h-[82vh] flex flex-col pointer-events-auto">
+                <RouteSpeedAnalyticsPanel
+                  routes={routes}
+                  activities={activities}
+                  selectedRouteId={selectedRouteId}
+                  onSelectRoute={(r) => {
+                    handleSelectRoute(r);
+                    setMobileOverlay('NONE');
+                  }}
+                  selectedDepotId={selectedDepotId}
+                  onSelectDepot={(d) => {
+                    handleSelectDepot(d);
+                    setMobileOverlay('NONE');
+                  }}
+                  className="w-full max-w-full shadow-2xl"
+                />
+                <button
+                  type="button"
+                  onClick={() => setMobileOverlay('NONE')}
+                  className="mt-2 w-full py-2.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl text-xs font-semibold text-slate-200 active:scale-98 transition-all"
+                >
+                  Close Speed Analytics
+                </button>
+              </div>
+            </div>
+          )}
         </main>
 
         {/* Right Sidebar: Individual Bus Journey Tracking */}
         {(selectedVehicleRef || journeyTrace) && (
           <BusJourneyInspector
             trace={journeyTrace || null}
+            activities={activities}
             isLoading={isLoadingTrace}
             cameraPreset={cameraPreset}
             onSetCameraPreset={setCameraPreset}
@@ -733,6 +1103,85 @@ export default function App() {
           />
         )}
       </div>
+      )}
+
+      {/* Mobile Bottom Navigation Bar for Live Map / Fleet / Schedules / Alerts */}
+      {activeView === 'LIVE_MAP' && (
+        <nav
+          aria-label="Mobile Navigation"
+          className="lg:hidden shrink-0 h-14 bg-[#0B0F17]/95 backdrop-blur-md border-t border-slate-800/90 flex items-center justify-around px-2 z-40"
+        >
+          <button
+            type="button"
+            onClick={() => setMobileTab('MAP')}
+            className={`flex flex-col items-center justify-center flex-1 py-1 transition-colors cursor-pointer ${
+              mobileTab === 'MAP'
+                ? 'text-sky-400 font-semibold'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Compass className="w-5 h-5 mb-0.5" />
+            <span className="text-[10px]">Live Map</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileTab('PANEL');
+              setLeftTab('DEPOT_COMMAND');
+            }}
+            className={`flex flex-col items-center justify-center flex-1 py-1 transition-colors cursor-pointer ${
+              mobileTab === 'PANEL' && leftTab === 'DEPOT_COMMAND'
+                ? 'text-sky-400 font-semibold'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <div className="relative flex items-center justify-center">
+              <Building2 className="w-5 h-5 mb-0.5" />
+              <span className="absolute -top-1 -right-2 px-1 text-[8px] font-mono bg-sky-500 text-slate-950 font-bold rounded-full">
+                {depots.length}
+              </span>
+            </div>
+            <span className="text-[10px]">Depots</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileTab('PANEL');
+              setLeftTab('ROUTE_MONITOR');
+            }}
+            className={`flex flex-col items-center justify-center flex-1 py-1 transition-colors cursor-pointer ${
+              mobileTab === 'PANEL' && leftTab === 'ROUTE_MONITOR'
+                ? 'text-sky-400 font-semibold'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <div className="relative flex items-center justify-center">
+              <Bus className="w-5 h-5 mb-0.5" />
+              <span className="absolute -top-1 -right-2 px-1 text-[8px] font-mono bg-emerald-400 text-slate-950 font-bold rounded-full">
+                {activities.length}
+              </span>
+            </div>
+            <span className="text-[10px]">Fleet</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsCommuterAlertsOpen(true)}
+            className="flex flex-col items-center justify-center flex-1 py-1 text-slate-400 hover:text-amber-400 transition-colors cursor-pointer"
+          >
+            <div className="relative flex items-center justify-center">
+              <Bell className="w-5 h-5 mb-0.5 text-amber-400" />
+              {transitAlerts.length > 0 && (
+                <span className="absolute -top-1 -right-2 px-1 text-[8px] font-mono bg-amber-400 text-slate-950 font-bold rounded-full">
+                  {transitAlerts.length}
+                </span>
+              )}
+            </div>
+            <span className="text-[10px]">Alerts</span>
+          </button>
+        </nav>
       )}
 
       <CommuterAlertsModal

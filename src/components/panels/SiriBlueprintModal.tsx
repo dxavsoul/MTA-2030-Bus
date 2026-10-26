@@ -115,7 +115,7 @@ export const SiriBlueprintModal: React.FC<SiriBlueprintModalProps> = ({
               >
                 {envConfig?.mtaApiKeyConfigured
                   ? 'Configured (Live Upstream)'
-                  : '3D NYC SIRI Cache Active'}
+                  : '3D MAP SIRI Engine Active'}
               </strong>
             </span>
           </div>

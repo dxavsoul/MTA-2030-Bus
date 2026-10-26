@@ -7,12 +7,14 @@ import {
   ArrowRight,
   Users,
 } from 'lucide-react';
-import { SiriMonitoredJourneyTraceResponse } from '../../types/transit';
+import { SiriMonitoredJourneyTraceResponse, SiriVehicleActivity } from '../../types/transit';
 import { parseVehicleOccupancy } from '../../services/siriPayloadParser';
+import { getRouteDirectionBreakdown } from '../../data/nycMtaCache';
 import { CameraPresetMode } from '../map/NYC3DCityscapeCanvas';
 
 interface BusJourneyInspectorProps {
   trace: SiriMonitoredJourneyTraceResponse | null;
+  activities?: SiriVehicleActivity[];
   isLoading: boolean;
   cameraPreset: CameraPresetMode;
   onSetCameraPreset: (preset: CameraPresetMode) => void;
@@ -21,6 +23,7 @@ interface BusJourneyInspectorProps {
 
 export const BusJourneyInspector: React.FC<BusJourneyInspectorProps> = ({
   trace,
+  activities = [],
   isLoading,
   cameraPreset,
   onSetCameraPreset,
@@ -28,8 +31,16 @@ export const BusJourneyInspector: React.FC<BusJourneyInspectorProps> = ({
 }) => {
   if (!trace && !isLoading) return null;
 
+  const dirBreakdown = trace
+    ? getRouteDirectionBreakdown(trace.MonitoredVehicleJourney.LineRef, activities)
+    : null;
+  const currentDirRef = trace?.MonitoredVehicleJourney.DirectionRef === '1' ? '1' : '0';
+
   return (
-    <aside className="w-full lg:w-[390px] shrink-0 h-full bg-[#0D131F]/95 border-l border-slate-800/90 flex flex-col z-30 overflow-hidden">
+    <aside className="fixed lg:relative inset-x-0 bottom-0 max-h-[75vh] lg:max-h-full lg:w-[390px] w-full shrink-0 h-auto lg:h-full bg-[#0D131F]/98 border-t lg:border-t-0 lg:border-l border-slate-700/80 rounded-t-2xl lg:rounded-none shadow-2xl backdrop-blur-xl flex flex-col z-50 overflow-hidden">
+      {/* Mobile Drawer Grab Handle */}
+      <div className="w-12 h-1.5 bg-slate-700/80 rounded-full mx-auto mt-2 mb-1 lg:hidden shrink-0" />
+
       <div className="p-4 border-b border-slate-800/80 flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs text-slate-400">
@@ -114,11 +125,73 @@ export const BusJourneyInspector: React.FC<BusJourneyInspectorProps> = ({
             </div>
           </div>
 
-          {/* Origin -> Destination */}
+          {/* Origin -> Destination & Route Direction Count */}
           <div className="p-4 space-y-3">
-            <h3 className="text-xs font-semibold text-slate-200">
-              Origin & Destination Trajectory
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-slate-200">
+                Origin & Destination Trajectory
+              </h3>
+              <span
+                className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${
+                  currentDirRef === '1'
+                    ? 'bg-amber-500/15 border-amber-500/50 text-amber-300'
+                    : 'bg-sky-500/15 border-sky-500/50 text-sky-300'
+                }`}
+              >
+                {currentDirRef === '1' ? '⬅ Way 2 · Dir 1' : '➔ Way 1 · Dir 0'}
+              </span>
+            </div>
+
+            {dirBreakdown && (
+              <div className="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800/90 space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                  <span>{trace.PublishedLineName} BUSES EACH WAY</span>
+                  <span className="text-emerald-400 font-bold">
+                    {dirBreakdown.totalBuses} Total Active
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <div
+                    className={`p-2 rounded border ${
+                      currentDirRef === '0'
+                        ? 'bg-sky-500/15 border-sky-500/60'
+                        : 'bg-slate-900/60 border-slate-800/80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-mono font-bold text-sky-300">
+                        ➔ Way 1 (Dir 0)
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 text-[10px] font-mono font-bold">
+                        {dirBreakdown.way0.count}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-300 truncate mt-0.5">
+                      To {dirBreakdown.way0.shortDestination}
+                    </div>
+                  </div>
+                  <div
+                    className={`p-2 rounded border ${
+                      currentDirRef === '1'
+                        ? 'bg-amber-500/15 border-amber-500/60'
+                        : 'bg-slate-900/60 border-slate-800/80'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-mono font-bold text-amber-300">
+                        ⬅ Way 2 (Dir 1)
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px] font-mono font-bold">
+                        {dirBreakdown.way1.count}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-300 truncate mt-0.5">
+                      To {dirBreakdown.way1.shortDestination}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="p-3 rounded-lg bg-slate-900/60 border border-slate-800 space-y-2.5">
               <div>

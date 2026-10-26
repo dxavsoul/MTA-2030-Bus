@@ -4,10 +4,12 @@ import { Building3DFootprint, LatLngPoint } from '../types/transit';
 export const GLASS_BUILDING_VERTEX_SHADER = /* glsl */ `
   varying vec3 vNormal;
   varying vec3 vViewPosition;
+  varying vec3 vLocalPos;
   varying float vNormalizedHeight;
 
   void main() {
     vNormal = normalize(normalMatrix * normal);
+    vLocalPos = position;
     vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
     vViewPosition = -mvPosition.xyz;
     vNormalizedHeight = clamp((position.y + 0.5), 0.0, 1.0);
@@ -23,6 +25,7 @@ export const GLASS_BUILDING_FRAGMENT_SHADER = /* glsl */ `
 
   varying vec3 vNormal;
   varying vec3 vViewPosition;
+  varying vec3 vLocalPos;
   varying float vNormalizedHeight;
 
   void main() {
@@ -31,20 +34,94 @@ export const GLASS_BUILDING_FRAGMENT_SHADER = /* glsl */ `
 
     float fresnel = pow(1.0 - abs(dot(normal, viewDir)), 2.2);
 
-    float floorCount = max(5.0, uHeightMeters / 4.5);
-    float floorBand = smoothstep(0.82, 0.96, fract(vNormalizedHeight * floorCount));
+    float floorCount = max(5.0, uHeightMeters / 4.2);
+    float floorBand = smoothstep(0.78, 0.95, fract(vNormalizedHeight * floorCount));
+
+    // Futuristic granulated micro-dot matrix across building facades
+    float horizCoord = (abs(normal.x) > 0.5 ? vLocalPos.z : vLocalPos.x) * 3.2;
+    float vertCoord = vLocalPos.y * 2.6;
+    vec2 cellUv = fract(vec2(horizCoord, vertCoord)) - 0.5;
+    float granuleDot = smoothstep(0.28, 0.08, length(cellUv));
+    float roofMask = step(0.85, abs(normal.y));
+    float facadeGranules = granuleDot * (1.0 - roofMask) * (0.45 + 0.55 * floorBand);
 
     vec3 lightDir = normalize(vec3(0.45, 0.85, 0.35));
     float diff = max(dot(normal, lightDir), 0.0) * 0.35 + 0.65;
 
-    float streetClearanceAlpha = mix(uOpacity * 0.76, uOpacity * 1.08, vNormalizedHeight);
+    float streetClearanceAlpha = mix(uOpacity * 0.72, uOpacity * 1.08, vNormalizedHeight);
 
-    vec3 glassColor = mix(uBaseColor * diff, uRimColor, fresnel * 0.65 + floorBand * 0.14);
-    float finalAlpha = clamp(streetClearanceAlpha + fresnel * 0.18, 0.12, 0.88);
+    vec3 glassColor = mix(
+      uBaseColor * diff,
+      uRimColor,
+      clamp(fresnel * 0.68 + floorBand * 0.16 + facadeGranules * 0.42, 0.0, 1.0)
+    );
+    float finalAlpha = clamp(
+      streetClearanceAlpha + fresnel * 0.22 + facadeGranules * 0.20,
+      0.12,
+      0.90
+    );
 
     gl_FragColor = vec4(glassColor, finalAlpha);
   }
 `;
+
+export const GRANULATED_POINT_VERTEX_SHADER = /* glsl */ `
+  attribute float aSize;
+  attribute float aPhase;
+  varying vec3 vColor;
+  varying float vPulse;
+
+  uniform float uTime;
+  uniform float uPixelRatio;
+
+  void main() {
+    vColor = color;
+    vPulse = 0.62 + 0.38 * sin(uTime * 2.2 + aPhase + position.y * 0.45);
+    vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+    float dist = max(55.0, -mvPosition.z);
+    gl_PointSize = clamp(aSize * uPixelRatio * (330.0 / dist), 1.6, 10.5);
+    gl_Position = projectionMatrix * mvPosition;
+  }
+`;
+
+export const GRANULATED_POINT_FRAGMENT_SHADER = /* glsl */ `
+  varying vec3 vColor;
+  varying float vPulse;
+  uniform float uOpacity;
+
+  void main() {
+    vec2 uv = gl_PointCoord - vec2(0.5);
+    float d = length(uv);
+    if (d > 0.5) discard;
+
+    // Bright hot center granule + soft holographic outer halo
+    float core = smoothstep(0.22, 0.0, d);
+    float halo = smoothstep(0.5, 0.08, d);
+    vec3 finalColor = mix(vColor, vec3(1.0, 1.0, 1.0), core * 0.65);
+    float alpha = halo * vPulse * uOpacity;
+
+    gl_FragColor = vec4(finalColor, alpha);
+  }
+`;
+
+export function createFuturisticGranulatedPointMaterial(
+  pixelRatio = 1.5,
+  opacity = 0.92
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uPixelRatio: { value: pixelRatio },
+      uOpacity: { value: opacity },
+    },
+    vertexShader: GRANULATED_POINT_VERTEX_SHADER,
+    fragmentShader: GRANULATED_POINT_FRAGMENT_SHADER,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    vertexColors: true,
+  });
+}
 
 export function createGlassBuildingShaderMaterial(
   opacity = 0.45,
@@ -93,112 +170,150 @@ export function createGoogleMapsTransparentBuildingOverlay(options: {
   buildings: Building3DFootprint[];
   initialOpacity: number;
 }): {
-  overlay: google.maps.WebGLOverlayView;
+  overlay: google.maps.WebGLOverlayView | null;
   setBuildingOpacity: (opacity: number) => void;
   dispose: () => void;
 } {
-  const overlay = new google.maps.WebGLOverlayView();
+  let overlay: google.maps.WebGLOverlayView | null = null;
   let scene: THREE.Scene | null = null;
   let camera: THREE.PerspectiveCamera | null = null;
   let renderer: THREE.WebGLRenderer | null = null;
+  let currentOpacity = options.initialOpacity;
+  let isDisposed = false;
+  let isAttached = false;
+  let renderingTypeListener: google.maps.MapsEventListener | null = null;
   const shaderMaterials: THREE.ShaderMaterial[] = [];
 
-  overlay.onAdd = () => {
-    scene = new THREE.Scene();
-    camera = new THREE.PerspectiveCamera();
+  const attachVectorOverlayIfSupported = () => {
+    if (isDisposed || isAttached) return;
+    const renderingType =
+      typeof options.map.getRenderingType === 'function'
+        ? options.map.getRenderingType()
+        : undefined;
+    if (renderingType !== 'VECTOR') {
+      return;
+    }
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
-    scene.add(ambientLight);
+    overlay = new google.maps.WebGLOverlayView();
 
-    const dirLight = new THREE.DirectionalLight(0xbae6fd, 0.9);
-    dirLight.position.set(300, 900, 400);
-    scene.add(dirLight);
+    overlay.onAdd = () => {
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera();
 
-    const buildingsGroup = new THREE.Group();
-    for (const b of options.buildings) {
-      const pos = latLngToSceneMeters({ lat: b.lat, lng: b.lng }, options.anchor, 1.0);
-      const geom = new THREE.BoxGeometry(b.widthMeters, b.heightMeters, b.depthMeters);
-      geom.translate(0, b.heightMeters / 2, 0);
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
+      scene.add(ambientLight);
 
-      const mat = createGlassBuildingShaderMaterial(
-        options.initialOpacity,
-        Boolean(b.isLandmark),
-        b.heightMeters
-      );
-      shaderMaterials.push(mat);
+      const dirLight = new THREE.DirectionalLight(0xbae6fd, 0.9);
+      dirLight.position.set(300, 900, 400);
+      scene.add(dirLight);
 
-      const mesh = new THREE.Mesh(geom, mat);
-      mesh.position.set(pos.x, 0, pos.z);
-      mesh.rotation.y = (b.rotationDeg * Math.PI) / 180;
-      buildingsGroup.add(mesh);
+      const buildingsGroup = new THREE.Group();
+      for (const b of options.buildings) {
+        const pos = latLngToSceneMeters({ lat: b.lat, lng: b.lng }, options.anchor, 1.0);
+        const geom = new THREE.BoxGeometry(b.widthMeters, b.heightMeters, b.depthMeters);
+        geom.translate(0, b.heightMeters / 2, 0);
 
-      const edges = new THREE.EdgesGeometry(geom);
-      const lineMat = new THREE.LineBasicMaterial({
-        color: b.isLandmark ? 0x38bdf8 : 0x64748b,
-        transparent: true,
-        opacity: Math.min(0.65, options.initialOpacity + 0.12),
+        const mat = createGlassBuildingShaderMaterial(
+          currentOpacity,
+          Boolean(b.isLandmark),
+          b.heightMeters
+        );
+        shaderMaterials.push(mat);
+
+        const mesh = new THREE.Mesh(geom, mat);
+        mesh.position.set(pos.x, 0, pos.z);
+        mesh.rotation.y = (b.rotationDeg * Math.PI) / 180;
+        buildingsGroup.add(mesh);
+
+        const edges = new THREE.EdgesGeometry(geom);
+        const lineMat = new THREE.LineBasicMaterial({
+          color: b.isLandmark ? 0x38bdf8 : 0x64748b,
+          transparent: true,
+          opacity: Math.min(0.65, currentOpacity + 0.12),
+        });
+        const wireframe = new THREE.LineSegments(edges, lineMat);
+        wireframe.position.copy(mesh.position);
+        wireframe.rotation.copy(mesh.rotation);
+        buildingsGroup.add(wireframe);
+      }
+
+      buildingsGroup.rotation.x = Math.PI / 2;
+      scene.add(buildingsGroup);
+    };
+
+    overlay.onContextRestored = ({ gl }: { gl: WebGLRenderingContext }) => {
+      if (gl.canvas && 'style' in gl.canvas) {
+        (gl.canvas as HTMLCanvasElement).style.pointerEvents = 'none';
+      }
+      renderer = new THREE.WebGLRenderer({
+        canvas: gl.canvas,
+        context: gl,
+        ...gl.getContextAttributes(),
       });
-      const wireframe = new THREE.LineSegments(edges, lineMat);
-      wireframe.position.copy(mesh.position);
-      wireframe.rotation.copy(mesh.rotation);
-      buildingsGroup.add(wireframe);
-    }
+      renderer.autoClear = false;
+    };
 
-    buildingsGroup.rotation.x = Math.PI / 2;
-    scene.add(buildingsGroup);
+    overlay.onDraw = ({
+      transformer,
+    }: {
+      gl: WebGLRenderingContext;
+      transformer: google.maps.CoordinateTransformer;
+    }) => {
+      if (!scene || !camera || !renderer || !overlay) return;
+
+      const matrix = transformer.fromLatLngAltitude({
+        lat: options.anchor.lat,
+        lng: options.anchor.lng,
+        altitude: 0,
+      });
+      camera.projectionMatrix = new THREE.Matrix4().fromArray(matrix);
+
+      overlay.requestRedraw();
+      renderer.render(scene, camera);
+      renderer.resetState();
+    };
+
+    overlay.onRemove = () => {
+      shaderMaterials.forEach((m) => m.dispose());
+      shaderMaterials.length = 0;
+      scene = null;
+      camera = null;
+      renderer = null;
+    };
+
+    overlay.setMap(options.map);
+    isAttached = true;
   };
 
-  overlay.onContextRestored = ({ gl }: { gl: WebGLRenderingContext }) => {
-    if (gl.canvas && 'style' in gl.canvas) {
-      (gl.canvas as HTMLCanvasElement).style.pointerEvents = 'none';
-    }
-    renderer = new THREE.WebGLRenderer({
-      canvas: gl.canvas,
-      context: gl,
-      ...gl.getContextAttributes(),
+  attachVectorOverlayIfSupported();
+  if (!isAttached && typeof options.map.addListener === 'function') {
+    renderingTypeListener = options.map.addListener('renderingtype_changed', () => {
+      attachVectorOverlayIfSupported();
     });
-    renderer.autoClear = false;
-  };
-
-  overlay.onDraw = ({
-    transformer,
-  }: {
-    gl: WebGLRenderingContext;
-    transformer: google.maps.CoordinateTransformer;
-  }) => {
-    if (!scene || !camera || !renderer) return;
-
-    const matrix = transformer.fromLatLngAltitude({
-      lat: options.anchor.lat,
-      lng: options.anchor.lng,
-      altitude: 0,
-    });
-    camera.projectionMatrix = new THREE.Matrix4().fromArray(matrix);
-
-    overlay.requestRedraw();
-    renderer.render(scene, camera);
-    renderer.resetState();
-  };
-
-  overlay.onRemove = () => {
-    shaderMaterials.forEach((m) => m.dispose());
-    scene = null;
-    camera = null;
-    renderer = null;
-  };
-
-  overlay.setMap(options.map);
+  }
 
   return {
     overlay,
     setBuildingOpacity: (nextOpacity: number) => {
+      currentOpacity = nextOpacity;
       for (const mat of shaderMaterials) {
         mat.uniforms.uOpacity.value = nextOpacity;
       }
-      overlay.requestRedraw();
+      if (overlay && isAttached) {
+        overlay.requestRedraw();
+      }
     },
     dispose: () => {
-      overlay.setMap(null);
+      isDisposed = true;
+      if (renderingTypeListener) {
+        renderingTypeListener.remove();
+        renderingTypeListener = null;
+      }
+      if (overlay && isAttached) {
+        overlay.setMap(null);
+      }
+      overlay = null;
+      isAttached = false;
     },
   };
 }

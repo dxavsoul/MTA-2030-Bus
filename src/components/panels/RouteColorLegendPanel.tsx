@@ -22,7 +22,7 @@ import {
   Play,
 } from 'lucide-react';
 import { BoroughName, MtaDepot, ObaRoute, SiriVehicleActivity, ObaStop } from '../../types/transit';
-import { ROUTE_CATALOG } from '../../data/nycMtaCache';
+import { ROUTE_CATALOG, getRouteDirectionBreakdown } from '../../data/nycMtaCache';
 import {
   BusArrivalAlert,
   calculateBusEtaToStop,
@@ -58,7 +58,9 @@ export const RouteColorLegendPanel: React.FC<RouteColorLegendPanelProps> = ({
   onHoverRoute,
   className = '',
 }) => {
-  const [isExpanded, setIsExpanded] = useState(true);
+  const [isExpanded, setIsExpanded] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+  );
   const [panelTab, setPanelTab] = useState<'COLORS' | 'ALERTS'>('COLORS');
   const [searchQuery, setSearchQuery] = useState('');
   const [boroughFilter, setBoroughFilter] = useState<'ALL' | BoroughName>('ALL');
@@ -796,6 +798,8 @@ export const RouteColorLegendPanel: React.FC<RouteColorLegendPanelProps> = ({
                     activeBusesByRoute.get(route.shortName) ||
                     0;
 
+                  const dirBreakdown = getRouteDirectionBreakdown(route.id, activities);
+
                   return (
                     <div
                       key={route.id}
@@ -859,11 +863,21 @@ export const RouteColorLegendPanel: React.FC<RouteColorLegendPanelProps> = ({
                           <div className="text-[11px] font-medium text-slate-200 truncate group-hover:text-white transition-colors">
                             {route.longName}
                           </div>
-                          <div className="text-[10px] text-slate-400 flex items-center gap-1.5">
+                          <div className="text-[10px] text-slate-400 flex items-center gap-1.5 flex-wrap">
                             <span>{route.borough}</span>
                             <span aria-hidden="true">·</span>
-                            <span className="capitalize">
-                              {route.serviceTier.toLowerCase()}
+                            <span
+                              className="font-mono text-sky-400 font-semibold"
+                              title={`Towards ${dirBreakdown.way0.destinationStopName}: ${dirBreakdown.way0.count} buses`}
+                            >
+                              ➔{dirBreakdown.way0.count}
+                            </span>
+                            <span className="text-slate-600">/</span>
+                            <span
+                              className="font-mono text-amber-400 font-semibold"
+                              title={`Towards ${dirBreakdown.way1.destinationStopName}: ${dirBreakdown.way1.count} buses`}
+                            >
+                              ⬅{dirBreakdown.way1.count}
                             </span>
                           </div>
                         </div>
@@ -886,7 +900,10 @@ export const RouteColorLegendPanel: React.FC<RouteColorLegendPanelProps> = ({
                         </button>
 
                         {liveBuses > 0 ? (
-                          <div className="flex items-center gap-1 text-[10px] font-mono font-medium text-emerald-400">
+                          <div
+                            className="flex items-center gap-1 text-[10px] font-mono font-medium text-emerald-400"
+                            title={`${liveBuses} total buses (${dirBreakdown.way0.count} Way 1 / ${dirBreakdown.way1.count} Way 2)`}
+                          >
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                             <span>{liveBuses}</span>
                           </div>
