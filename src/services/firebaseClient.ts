@@ -3,6 +3,9 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  updateProfile,
   signOut as firebaseSignOut,
   onAuthStateChanged,
   User as FirebaseUser,
@@ -119,11 +122,32 @@ export async function loginWithGoogle(): Promise<FirebaseUser | null> {
   }
 }
 
+export async function loginWithEmail(email: string, password: string): Promise<FirebaseUser> {
+  const result = await signInWithEmailAndPassword(auth, email.trim(), password);
+  await syncUserProfile(result.user);
+  return result.user;
+}
+
+export async function registerWithEmail(
+  email: string,
+  password: string,
+  displayName: string
+): Promise<FirebaseUser> {
+  const cleanName = displayName.trim() || email.split('@')[0] || 'Commuter';
+  const result = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  await updateProfile(result.user, { displayName: cleanName });
+  await syncUserProfile(result.user, cleanName);
+  return result.user;
+}
+
 export async function logOut(): Promise<void> {
   await firebaseSignOut(auth);
 }
 
-export async function syncUserProfile(user: FirebaseUser): Promise<UserProfile> {
+export async function syncUserProfile(
+  user: FirebaseUser,
+  customDisplayName?: string
+): Promise<UserProfile> {
   const userRef = doc(db, 'users', user.uid);
   try {
     const snap = await getDoc(userRef);
@@ -131,7 +155,7 @@ export async function syncUserProfile(user: FirebaseUser): Promise<UserProfile> 
     if (snap.exists()) {
       const data = snap.data() as UserProfile;
       const updated: Partial<UserProfile> = {
-        displayName: user.displayName || data.displayName || 'Commuter',
+        displayName: customDisplayName || user.displayName || data.displayName || 'Commuter',
         photoURL: user.photoURL || data.photoURL || '',
         email: user.email || data.email,
         updatedAt: new Date().toISOString(),
@@ -145,7 +169,8 @@ export async function syncUserProfile(user: FirebaseUser): Promise<UserProfile> 
       const newProfile: UserProfile = {
         uid: user.uid,
         email: user.email || '',
-        displayName: user.displayName || user.email?.split('@')[0] || 'Transit Rider',
+        displayName:
+          customDisplayName || user.displayName || user.email?.split('@')[0] || 'Transit Rider',
         photoURL: user.photoURL || '',
         role: isAdmin ? 'admin' : 'user',
         isBlocked: false,

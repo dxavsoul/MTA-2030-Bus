@@ -134,3 +134,50 @@ npm run lint
 # Build production bundle into /dist
 npm run build
 ```
+
+---
+
+## Docker & Private Server Deployment
+
+The project includes a multi-stage `Dockerfile` (`node:22-alpine`), `.dockerignore`, and `docker-compose.yml` for self-hosting on any private Linux server or VPS.
+
+### 1. Deploy with Docker Compose (Recommended)
+
+```bash
+# Optional: create a .env file with your API keys before building
+cp .env.example .env
+
+# Build and start the container in detached mode on port 3000
+docker compose up -d --build
+
+# View real-time server & SIRI proxy logs
+docker compose logs -f metroglass-nyc
+```
+
+To expose the service on a custom host port (e.g., `8080`), set `HOST_PORT`:
+```bash
+HOST_PORT=8080 docker compose up -d --build
+```
+
+### 2. Build & Run Standalone Docker Image
+
+```bash
+# Build production image
+docker build \
+  --build-arg VITE_GOOGLE_MAPS_API_KEY="YOUR_GOOGLE_MAPS_KEY" \
+  --build-arg VITE_GOOGLE_MAPS_MAP_ID="DEMO_MAP_ID" \
+  -t metroglass-nyc:latest .
+
+# Run container with automatic restart and live MTA SIRI API key
+docker run -d \
+  --name metroglass-nyc \
+  --restart unless-stopped \
+  -p 3000:3000 \
+  -e MTA_API_KEY="YOUR_MTA_BUSTIME_KEY" \
+  -e VITE_GOOGLE_MAPS_API_KEY="YOUR_GOOGLE_MAPS_KEY" \
+  metroglass-nyc:latest
+```
+
+### Container Healthcheck
+The container automatically monitors `/api/config/status` every 30 seconds to verify the Express server and SIRI v2.0 telemetry proxy are responsive.
+

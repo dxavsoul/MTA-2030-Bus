@@ -164,19 +164,30 @@ export const CommuterAlertsModal: React.FC<CommuterAlertsModalProps> = ({
             <div className="p-6 rounded-lg border border-dashed border-slate-800 text-center space-y-3 bg-slate-900/30">
               <Bus className="w-8 h-8 text-sky-400 mx-auto opacity-70" />
               <div>
-                <h3 className="text-sm font-semibold text-slate-200">Sign in to save your alerts</h3>
+                <h3 className="text-sm font-semibold text-slate-200">
+                  Log in or register to save your route alerts
+                </h3>
                 <p className="text-xs text-slate-400 mt-1">
-                  Connect with your Google account to sync your monitored routes and notifications
-                  across all your devices.
+                  Sign in with your email/password or Google account, or create a new commuter
+                  account to sync monitored routes across your devices.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={signIn}
-                className="px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors shadow-sm"
-              >
-                Sign in with Google
-              </button>
+              <div className="flex items-center justify-center gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => signIn('login')}
+                  className="px-4 py-2 text-xs font-semibold text-slate-100 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg transition-colors cursor-pointer"
+                >
+                  Log In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => signIn('register')}
+                  className="px-4 py-2 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors shadow-sm cursor-pointer"
+                >
+                  Register Account
+                </button>
+              </div>
             </div>
           ) : (
             <>

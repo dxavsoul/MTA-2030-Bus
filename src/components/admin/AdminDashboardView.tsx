@@ -54,7 +54,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onBackToMap,
   onRefreshData,
 }) => {
-  const { currentUser, userProfile, isAdmin, isBlocked, signIn } = useAuth();
+  const { currentUser, userProfile, isAdmin, isBlocked, signIn, signOut } = useAuth();
   const [activeTab, setActiveTab] = useState<AdminTab>('DEPOTS');
 
   // Firestore Live State
@@ -248,15 +248,31 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               >
                 {isAdmin ? 'ADMINISTRATOR' : 'COMMUTER'}
               </span>
+              <button
+                type="button"
+                onClick={() => signOut()}
+                className="px-2.5 py-1 text-xs font-semibold text-slate-300 hover:text-rose-300 bg-slate-900 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-500/40 rounded-lg transition-colors cursor-pointer"
+              >
+                Sign Out
+              </button>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={signIn}
-              className="px-3 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors"
-            >
-              Sign in with Google
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => signIn('login')}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-200 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors cursor-pointer"
+              >
+                Log In
+              </button>
+              <button
+                type="button"
+                onClick={() => signIn('register')}
+                className="px-3 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors cursor-pointer"
+              >
+                Register
+              </button>
+            </div>
           )}
         </div>
       </div>

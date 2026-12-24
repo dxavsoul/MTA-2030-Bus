@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   Compass,
   Layers,
@@ -54,6 +55,15 @@ import {
   isBuildingFootprintOnLand,
 } from '../../data/nycLandmassCache';
 import { UserGpsLocation } from '../../services/gpsLocationService';
+import {
+  createMta3DBusModel,
+  compassDegToThreeYaw,
+  lerpAngleRad,
+  detectArticulatedCoach,
+  sceneDeltaToCompassDeg,
+  Mta3DBusHandle,
+} from '../../lib/mtaBus3DFactory';
+import { draw2DExtrudedMtaBus } from '../../lib/mtaBus3DSpriteRenderer';
 
 export type CameraPresetMode = 'STREET_3D' | 'ISOMETRIC_3D' | 'TACTICAL_TOP' | 'FOLLOW_BUS';
 
@@ -94,6 +104,7 @@ interface ProjectedBusOverlay {
   nextStopName: string;
   presentableDistance: string;
   isSelected: boolean;
+  isArticulated: boolean;
   visible: boolean;
   occupancy: VehicleOccupancyInfo;
 }
@@ -210,6 +221,7 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
 
   const mouseDownPosRef = useRef({ x: 0, y: 0 });
   const raycastRouteRef = useRef<((clientX: number, clientY: number) => string | null) | null>(null);
+  const raycastBusRef = useRef<((clientX: number, clientY: number) => string | null) | null>(null);
 
   const cameraStateRef = useRef({
     targetX: 0,
@@ -491,13 +503,22 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
     const dy = Math.abs(e.clientY - mouseDownPosRef.current.y);
     cameraStateRef.current.isDragging = false;
 
-    if (dx < 6 && dy < 6 && e.button === 0 && raycastRouteRef.current) {
-      const hitRouteId = raycastRouteRef.current(e.clientX, e.clientY);
-      if (hitRouteId) {
-        onSelectRoute?.(propsRef.current.selectedRouteId === hitRouteId ? 'ALL' : hitRouteId);
+    if (dx < 6 && dy < 6 && e.button === 0) {
+      if (raycastBusRef.current) {
+        const hitBusRef = raycastBusRef.current(e.clientX, e.clientY);
+        if (hitBusRef) {
+          onSelectVehicle(propsRef.current.selectedVehicleRef === hitBusRef ? null : hitBusRef);
+          return;
+        }
+      }
+      if (raycastRouteRef.current) {
+        const hitRouteId = raycastRouteRef.current(e.clientX, e.clientY);
+        if (hitRouteId) {
+          onSelectRoute?.(propsRef.current.selectedRouteId === hitRouteId ? 'ALL' : hitRouteId);
+        }
       }
     }
-  }, [onSelectRoute]);
+  }, [onSelectRoute, onSelectVehicle]);
 
   const handleWheel = useCallback((e: React.WheelEvent<HTMLDivElement>) => {
     const cam = cameraStateRef.current;
@@ -622,10 +643,19 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
       }
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
     renderer.setClearColor(0x070b12, 1);
 
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x070b12, 0.00042);
+
+    // Studio PBR reflections so MTA bus metallic trim & tinted panoramic glass gleam naturally
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTexture;
+    pmremGenerator.dispose();
 
     const camera = new THREE.PerspectiveCamera(
       45,
@@ -637,11 +667,11 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
     const ambientLight = new THREE.AmbientLight(0x94a3b8, 0.95);
     scene.add(ambientLight);
 
-    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 1.25);
+    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 1.35);
     keyLight.position.set(400, 950, 350);
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.7);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.75);
     rimLight.position.set(-500, 500, -400);
     scene.add(rimLight);
 
@@ -1225,18 +1255,39 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
       return null;
     };
 
+    raycastBusRef.current = (clientX: number, clientY: number) => {
+      if (!container) return null;
+      const rect = container.getBoundingClientRect();
+      const mouse = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1
+      );
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(busesGroup.children, true);
+      for (const hit of intersects) {
+        let obj: THREE.Object3D | null = hit.object;
+        while (obj) {
+          if (obj.userData?.vehicleRef) {
+            return obj.userData.vehicleRef as string;
+          }
+          obj = obj.parent;
+        }
+      }
+      return null;
+    };
+
     const busMeshesMap = new Map<
       string,
       {
-        group: THREE.Group;
-        bodyMat: THREE.MeshStandardMaterial;
-        ringMat: THREE.MeshBasicMaterial;
-        occBeaconMat: THREE.MeshStandardMaterial;
+        busHandle: Mta3DBusHandle;
+        isArticulated: boolean;
+        lineName: string;
         currentX: number;
         currentZ: number;
         targetX: number;
         targetZ: number;
-        bearingRad: number;
+        currentYaw: number;
+        targetYaw: number;
       }
     >();
 
@@ -1648,98 +1699,94 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
         );
         const isSelected = currentProps.selectedVehicleRef === vRef;
         const routeHex = mvj.Extensions?.OperationalMeta?.RouteColorHex || '#0EA5E9';
-        const bearingRad = ((90 - mvj.Bearing) * Math.PI) / 180;
+        const isArticulated = detectArticulatedCoach(mvj);
+        const pubLineName = Array.isArray(mvj.PublishedLineName)
+          ? String(mvj.PublishedLineName[0] || '')
+          : String(mvj.PublishedLineName || '');
+        const hasBearing = typeof mvj.Bearing === 'number' && Number.isFinite(mvj.Bearing);
+        const initialCompassDeg = hasBearing ? mvj.Bearing : 0;
 
         const occ = parseVehicleOccupancy(mvj);
 
         let entry = busMeshesMap.get(vRef);
-        if (!entry) {
-          const group = new THREE.Group();
+        if (!entry || entry.isArticulated !== isArticulated || entry.lineName !== pubLineName) {
+          const prevX = entry ? entry.currentX : pos.x;
+          const prevZ = entry ? entry.currentZ : pos.z;
+          const prevYaw = entry ? entry.currentYaw : compassDegToThreeYaw(initialCompassDeg);
 
-          const bodyGeom = new THREE.BoxGeometry(5.6, 2.5, 2.4);
-          bodyGeom.translate(0, 1.4, 0);
-          const bodyMat = new THREE.MeshStandardMaterial({
-            color: new THREE.Color(routeHex),
-            roughness: 0.25,
-            metalness: 0.3,
-            emissive: new THREE.Color(routeHex),
-            emissiveIntensity: 0.35,
+          if (entry) {
+            busesGroup.remove(entry.busHandle.group);
+            entry.busHandle.dispose();
+          }
+
+          const busHandle = createMta3DBusModel({
+            lineName: pubLineName,
+            isArticulated,
+            routeColorHex: routeHex,
+            occupancyColorHex: occ.colorHex,
+            includeGroundRing: true,
+            includeHeadlightBeams: true,
+            includeOccupancyBeacon: true,
+            scale: 1.08,
           });
-          const bodyMesh = new THREE.Mesh(bodyGeom, bodyMat);
-          group.add(bodyMesh);
 
-          const roofGeom = new THREE.BoxGeometry(3.8, 0.4, 1.8);
-          roofGeom.translate(0, 2.8, 0);
-          const roofMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-          group.add(new THREE.Mesh(roofGeom, roofMat));
-
-          // 3D Color-Coded Real-time Occupancy / Passenger Load Roof Beacon
-          const occBeaconGeom = new THREE.CylinderGeometry(0.55, 0.55, 0.45, 12);
-          occBeaconGeom.translate(0, 3.25, 0);
-          const occBeaconMat = new THREE.MeshStandardMaterial({
-            color: new THREE.Color(occ.colorHex),
-            emissive: new THREE.Color(occ.colorHex),
-            emissiveIntensity: 0.95,
-            roughness: 0.2,
-            metalness: 0.1,
+          busHandle.group.userData.vehicleRef = vRef;
+          busHandle.group.traverse((child) => {
+            child.userData.vehicleRef = vRef;
           });
-          const occBeaconMesh = new THREE.Mesh(occBeaconGeom, occBeaconMat);
-          group.add(occBeaconMesh);
 
-          const ringGeom = new THREE.RingGeometry(3.5, 4.8, 24);
-          ringGeom.rotateX(-Math.PI / 2);
-          const ringMat = new THREE.MeshBasicMaterial({
-            color: new THREE.Color(routeHex),
-            side: THREE.DoubleSide,
-            transparent: true,
-            opacity: 0.75,
-          });
-          const ringMesh = new THREE.Mesh(ringGeom, ringMat);
-          ringMesh.position.y = 0.25;
-          group.add(ringMesh);
-
-          group.position.set(pos.x, 0, pos.z);
-          busesGroup.add(group);
+          busHandle.group.position.set(prevX, 0, prevZ);
+          busHandle.group.rotation.y = prevYaw;
+          busesGroup.add(busHandle.group);
 
           entry = {
-            group,
-            bodyMat,
-            ringMat,
-            occBeaconMat,
-            currentX: pos.x,
-            currentZ: pos.z,
+            busHandle,
+            isArticulated,
+            lineName: pubLineName,
+            currentX: prevX,
+            currentZ: prevZ,
             targetX: pos.x,
             targetZ: pos.z,
-            bearingRad,
+            currentYaw: prevYaw,
+            targetYaw: compassDegToThreeYaw(initialCompassDeg),
           };
           busMeshesMap.set(vRef, entry);
         }
 
         entry.targetX = pos.x;
         entry.targetZ = pos.z;
-        entry.currentX += (entry.targetX - entry.currentX) * 0.08;
-        entry.currentZ += (entry.targetZ - entry.currentZ) * 0.08;
-        entry.group.position.set(entry.currentX, 0, entry.currentZ);
-        entry.group.rotation.y = bearingRad;
+        const stepDx = entry.targetX - entry.currentX;
+        const stepDz = entry.targetZ - entry.currentZ;
+        entry.currentX += stepDx * 0.08;
+        entry.currentZ += stepDz * 0.08;
 
-        // Dynamic 3D Occupancy color & filter handling
-        entry.occBeaconMat.color.set(occ.colorHex);
-        entry.occBeaconMat.emissive.set(occ.colorHex);
+        const targetCompassDeg = hasBearing
+          ? mvj.Bearing
+          : Math.hypot(stepDx, stepDz) > 0.25
+          ? sceneDeltaToCompassDeg(stepDx, stepDz)
+          : 0;
+        entry.targetYaw = compassDegToThreeYaw(targetCompassDeg);
+        entry.currentYaw = lerpAngleRad(entry.currentYaw, entry.targetYaw, 0.14);
+
+        entry.busHandle.group.position.set(entry.currentX, 0, entry.currentZ);
+        entry.busHandle.group.rotation.y = entry.currentYaw;
 
         const matchesFilter =
           currentProps.occupancyFilter === 'ALL' || occ.level === currentProps.occupancyFilter;
 
-        const scale = isSelected ? 1.45 : matchesFilter ? 1.0 : 0.4;
-        entry.group.scale.set(scale, scale, scale);
-        entry.bodyMat.emissiveIntensity = isSelected ? 0.75 : matchesFilter ? 0.35 : 0.1;
-        entry.bodyMat.transparent = !matchesFilter;
-        entry.bodyMat.opacity = matchesFilter ? 1.0 : 0.25;
-        entry.ringMat.color.set(isSelected ? 0x38bdf8 : matchesFilter ? routeHex : 0x475569);
+        entry.busHandle.setVisualState({
+          isSelected,
+          matchesFilter,
+          routeColorHex: routeHex,
+          occupancyColorHex: occ.colorHex,
+          baseScale: 1.08,
+        });
       }
 
       for (const [vRef, entry] of busMeshesMap.entries()) {
         if (!activeRefs.has(vRef)) {
-          busesGroup.remove(entry.group);
+          busesGroup.remove(entry.busHandle.group);
+          entry.busHandle.dispose();
           busMeshesMap.delete(vRef);
         }
       }
@@ -1751,7 +1798,7 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
         const width = container.clientWidth;
         const height = container.clientHeight;
 
-        // Project buses
+        // Project compact floating route labels directly above each 3D MTA bus
         const nextProjectedBuses: ProjectedBusOverlay[] = [];
         for (const act of currentProps.activities) {
           const mvj = act.MonitoredVehicleJourney;
@@ -1759,8 +1806,11 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
           const entry = busMeshesMap.get(vRef);
           const worldX = entry ? entry.currentX : 0;
           const worldZ = entry ? entry.currentZ : 0;
+          const isSelected = currentProps.selectedVehicleRef === vRef;
+          const isArticulated = entry ? entry.isArticulated : detectArticulatedCoach(mvj);
+          const labelAnchorY = isSelected ? 6.0 : isArticulated ? 5.1 : 4.7;
 
-          const vec = new THREE.Vector3(worldX, 3.8, worldZ);
+          const vec = new THREE.Vector3(worldX, labelAnchorY, worldZ);
           vec.project(camera);
 
           const isBehind = vec.z > 1.0;
@@ -1775,7 +1825,9 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
           nextProjectedBuses.push({
             vehicleRef: vRef,
             shortNumber: vRef.replace('MTA NYCT_', ''),
-            lineName: mvj.PublishedLineName,
+            lineName: Array.isArray(mvj.PublishedLineName)
+              ? String(mvj.PublishedLineName[0] || '')
+              : String(mvj.PublishedLineName || ''),
             screenX: sx,
             screenY: sy,
             colorHex: mvj.Extensions?.OperationalMeta?.RouteColorHex || '#0EA5E9',
@@ -1785,7 +1837,8 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
             nextStopName: mvj.MonitoredCall?.StopPointName || 'Approaching Stop',
             presentableDistance:
               mvj.MonitoredCall?.Extensions?.Distances?.PresentableDistance || 'en route',
-            isSelected: currentProps.selectedVehicleRef === vRef,
+            isSelected,
+            isArticulated,
             visible: inBounds && matchesFilter,
             occupancy: occ,
           });
@@ -1937,6 +1990,13 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
       window.removeEventListener('resize', handleResize);
       resizeObserver.disconnect();
       raycastRouteRef.current = null;
+      raycastBusRef.current = null;
+      for (const entry of busMeshesMap.values()) {
+        busesGroup.remove(entry.busHandle.group);
+        entry.busHandle.dispose();
+      }
+      busMeshesMap.clear();
+      envTexture.dispose();
       renderer?.dispose();
     };
   }, []);
@@ -2212,6 +2272,46 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
         }
       }
 
+      // Draw extruded 3D MTA bus bodies in software-3D fallback engine
+      for (const act of currentProps.activities) {
+        const mvj = act.MonitoredVehicleJourney;
+        const vRef = mvj.VehicleRef;
+        const occ = parseVehicleOccupancy(mvj);
+        const matchesFilter =
+          currentProps.occupancyFilter === 'ALL' || occ.level === currentProps.occupancyFilter;
+        if (!matchesFilter) continue;
+
+        const pos = latLngToSceneMeters(
+          { lat: mvj.VehicleLocation.Latitude, lng: mvj.VehicleLocation.Longitude },
+          NYC_CENTER,
+          SCENE_SCALE
+        );
+        const baseProj = projectPoint3D(pos.x, 0.4, pos.z, width, height);
+        if (!baseProj.visible) continue;
+
+        const bearingRad = ((mvj.Bearing ?? 0) * Math.PI) / 180;
+        const fwdProj = projectPoint3D(
+          pos.x + Math.sin(bearingRad) * 4.5,
+          0.4,
+          pos.z - Math.cos(bearingRad) * 4.5,
+          width,
+          height
+        );
+        const screenCompassDeg =
+          ((Math.atan2(fwdProj.sx - baseProj.sx, -(fwdProj.sy - baseProj.sy)) * 180) / Math.PI +
+            360) %
+          360;
+        const isSelected = currentProps.selectedVehicleRef === vRef;
+        const isArticulated = detectArticulatedCoach(mvj);
+        const depthScale = Math.max(0.55, Math.min(1.45, 290 / Math.max(90, baseProj.depth)));
+
+        draw2DExtrudedMtaBus(ctx, baseProj.sx, baseProj.sy, screenCompassDeg, {
+          isArticulated,
+          isSelected,
+          scale: depthScale * (isSelected ? 1.25 : 1.0),
+        });
+      }
+
       // Update projected HUD overlays every 3 frames in fallback engine too
       if (swFrame % 3 === 0) {
         const nextBuses: ProjectedBusOverlay[] = [];
@@ -2223,14 +2323,18 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
             NYC_CENTER,
             SCENE_SCALE
           );
-          const proj = projectPoint3D(pos.x, 3.8, pos.z, width, height);
+          const isSelected = currentProps.selectedVehicleRef === vRef;
+          const isArticulated = detectArticulatedCoach(mvj);
+          const proj = projectPoint3D(pos.x, isSelected ? 6.0 : 4.8, pos.z, width, height);
           const occ = parseVehicleOccupancy(mvj);
           const matchesFilter =
             currentProps.occupancyFilter === 'ALL' || occ.level === currentProps.occupancyFilter;
           nextBuses.push({
             vehicleRef: vRef,
             shortNumber: vRef.replace('MTA NYCT_', ''),
-            lineName: mvj.PublishedLineName,
+            lineName: Array.isArray(mvj.PublishedLineName)
+              ? String(mvj.PublishedLineName[0] || '')
+              : String(mvj.PublishedLineName || ''),
             screenX: proj.sx,
             screenY: proj.sy,
             colorHex: mvj.Extensions?.OperationalMeta?.RouteColorHex || '#0EA5E9',
@@ -2240,7 +2344,8 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
             nextStopName: mvj.MonitoredCall?.StopPointName || 'Approaching Stop',
             presentableDistance:
               mvj.MonitoredCall?.Extensions?.Distances?.PresentableDistance || 'en route',
-            isSelected: currentProps.selectedVehicleRef === vRef,
+            isSelected,
+            isArticulated,
             visible: proj.visible && matchesFilter,
             occupancy: occ,
           });
@@ -2650,7 +2755,7 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
           })}
       </div>
 
-      {/* Interactive 3D Bus Markers with Real-time Occupancy Indicators */}
+      {/* Compact Floating Route Labels Anchored Above Each 3D MTA Bus */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden z-20">
         {projectedBuses.map((bus) => {
           if (!bus.visible) return null;
@@ -2662,72 +2767,20 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
               key={bus.vehicleRef}
               style={{
                 transform: `translate3d(${Math.round(bus.screenX)}px, ${Math.round(bus.screenY)}px, 0)`,
-                zIndex: bus.isSelected ? 40 : isHovered ? 30 : 20,
+                zIndex: bus.isSelected ? 40 : isHovered ? 32 : 20,
               }}
-              className="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 pointer-events-auto"
+              className="absolute top-0 left-0 -translate-x-1/2 -translate-y-full pb-1 pointer-events-auto flex flex-col items-center"
             >
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onSelectVehicle(bus.isSelected ? null : bus.vehicleRef);
-                }}
-                onMouseEnter={() => setHoveredVehicleRef(bus.vehicleRef)}
-                onMouseLeave={() => setHoveredVehicleRef(null)}
-                title={`Inspect Bus #${bus.shortNumber} (${bus.lineName}) · Load: ${bus.occupancy.label}`}
-                className={`group flex items-center gap-1.5 px-2 py-1 rounded-md border transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-sky-400 ${
-                  bus.isSelected
-                    ? 'bg-sky-500 text-slate-950 border-white shadow-lg shadow-sky-500/30 scale-110 font-semibold'
-                    : 'bg-slate-950/90 text-slate-100 border-slate-700/90 hover:border-sky-400 hover:scale-105 shadow-md'
-                }`}
-              >
-                <span
-                  className={`font-mono text-[11px] font-semibold tracking-tight whitespace-nowrap ${
-                    bus.isSelected ? 'text-slate-950' : 'text-sky-400'
-                  }`}
-                >
-                  {bus.lineName}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={bus.isSelected ? 'text-slate-800' : 'text-slate-600'}
-                >
-                  ·
-                </span>
-                <span
-                  className={`font-mono text-[11px] tabular-nums whitespace-nowrap ${
-                    bus.isSelected ? 'text-slate-900' : 'text-slate-300'
-                  }`}
-                >
-                  #{bus.shortNumber}
-                </span>
-
-                {/* Color-Coded Real-time Occupancy Indicator Badge */}
-                <div
-                  className={`flex items-center gap-1 px-1.5 py-0.2 rounded text-[9px] font-bold border transition-colors ${
-                    bus.isSelected
-                      ? 'bg-slate-950 text-white border-white/40'
-                      : `${bus.occupancy.tailwindBg} ${bus.occupancy.tailwindText} ${bus.occupancy.tailwindBorder}`
-                  }`}
-                  title={`Occupancy: ${bus.occupancy.label}`}
-                >
-                  <span
-                    className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ backgroundColor: bus.occupancy.colorHex }}
-                  />
-                  <span>
-                    {bus.occupancy.occupancyPercent !== undefined
-                      ? `${bus.occupancy.occupancyPercent}%`
-                      : bus.occupancy.shortCode}
-                  </span>
-                </div>
-              </button>
-
               {isHighlighted && (
-                <div className="mt-1.5 w-64 p-2.5 rounded-md bg-slate-950/95 border border-slate-700 text-left shadow-xl backdrop-blur-md pointer-events-none">
+                <div className="mb-1.5 w-64 p-2.5 rounded-md bg-slate-950/95 border border-slate-700 text-left shadow-xl backdrop-blur-md pointer-events-none">
                   <div className="flex items-center justify-between text-xs font-semibold text-white">
-                    <span>
-                      {bus.lineName} · Coach #{bus.shortNumber}
+                    <span className="flex items-center gap-1.5">
+                      <span>
+                        {bus.lineName} · #{bus.shortNumber}
+                      </span>
+                      <span className="px-1 py-0.2 rounded bg-slate-800 border border-slate-700 font-mono text-[9px] text-amber-300">
+                        {bus.isArticulated ? '60ft ARTIC' : '40ft STD'}
+                      </span>
                     </span>
                     <span className="font-mono text-[11px] text-sky-400 tabular-nums">
                       {bus.speedMph.toFixed(1)} mph
@@ -2761,7 +2814,6 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
                       </span>
                     </div>
 
-                    {/* Progress Bar */}
                     <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-300"
@@ -2774,15 +2826,67 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
 
                     <div className="flex items-center justify-between text-[10px] text-slate-400">
                       <span className="truncate pr-1">{bus.occupancy.label}</span>
-                      {bus.occupancy.passengerCount !== undefined && bus.occupancy.passengerCapacity !== undefined && (
-                        <span className="font-mono text-slate-300 shrink-0">
-                          {bus.occupancy.passengerCount}/{bus.occupancy.passengerCapacity} pax
-                        </span>
-                      )}
+                      {bus.occupancy.passengerCount !== undefined &&
+                        bus.occupancy.passengerCapacity !== undefined && (
+                          <span className="font-mono text-slate-300 shrink-0">
+                            {bus.occupancy.passengerCount}/{bus.occupancy.passengerCapacity} pax
+                          </span>
+                        )}
                     </div>
                   </div>
                 </div>
               )}
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectVehicle(bus.isSelected ? null : bus.vehicleRef);
+                }}
+                onMouseEnter={() => setHoveredVehicleRef(bus.vehicleRef)}
+                onMouseLeave={() => setHoveredVehicleRef(null)}
+                title={`MTA ${bus.isArticulated ? '60ft Articulated' : '40ft'} Bus #${bus.shortNumber} (${bus.lineName}) · Load: ${bus.occupancy.label}`}
+                className={`group flex items-center gap-1 px-1.5 py-0.5 rounded border transition-transform duration-150 focus-visible:outline-2 focus-visible:outline-sky-400 ${
+                  bus.isSelected
+                    ? 'bg-sky-500 text-slate-950 border-white shadow-lg shadow-sky-500/35 scale-110 font-bold'
+                    : 'bg-slate-950/90 text-slate-100 border-slate-700/90 hover:border-sky-400 hover:scale-105 shadow-md backdrop-blur-xs'
+                }`}
+                style={{
+                  borderLeftColor: bus.colorHex,
+                  borderLeftWidth: '3px',
+                }}
+              >
+                <span
+                  className={`font-mono text-[10px] font-bold tracking-tight whitespace-nowrap ${
+                    bus.isSelected ? 'text-slate-950' : 'text-white'
+                  }`}
+                >
+                  {bus.lineName}
+                </span>
+
+                {bus.isArticulated && (
+                  <span
+                    className={`font-mono text-[8px] font-bold px-0.5 rounded leading-tight ${
+                      bus.isSelected
+                        ? 'bg-slate-950/20 text-slate-950'
+                        : 'bg-amber-400/15 text-amber-300'
+                    }`}
+                  >
+                    60&apos;
+                  </span>
+                )}
+
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: bus.occupancy.colorHex }}
+                  title={`Occupancy: ${bus.occupancy.label}`}
+                />
+              </button>
+
+              <div
+                aria-hidden="true"
+                className={`w-px h-2 ${bus.isSelected ? 'bg-sky-400' : 'bg-slate-500/70'}`}
+              />
             </div>
           );
         })}

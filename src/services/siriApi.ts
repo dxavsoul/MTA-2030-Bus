@@ -9,8 +9,12 @@ export {
   parseVehicleOccupancy,
   calculateFleetOccupancySummary,
   parseSiriVehicleMonitoringResponse,
+  normalizeSiriString,
+  normalizeSiriVehicleActivity,
+  normalizeSiriVehicleMonitoringResponse,
   OCCUPANCY_COLOR_MAP,
 } from './siriPayloadParser';
+import { normalizeSiriVehicleMonitoringResponse } from './siriPayloadParser';
 export type { OccupancyFleetSummary } from './siriPayloadParser';
 
 export interface SiriVehicleMonitoringParams {
@@ -51,7 +55,8 @@ export async function fetchSiriVehicleMonitoring(
     throw new Error(`SIRI VehicleMonitoring request failed: ${response.status}`);
   }
 
-  return response.json();
+  const rawJson = await response.json();
+  return normalizeSiriVehicleMonitoringResponse(rawJson);
 }
 
 export async function fetchSiriMonitoredVehicleJourney(

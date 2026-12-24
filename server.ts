@@ -146,9 +146,55 @@ async function startServer() {
 
         if (upstreamRes.ok) {
           const liveData = await upstreamRes.json();
-          const activities =
-            liveData?.Siri?.ServiceDelivery?.VehicleMonitoringDelivery?.[0]?.VehicleActivity;
+          const delivery = liveData?.Siri?.ServiceDelivery?.VehicleMonitoringDelivery?.[0];
+          const activities = delivery?.VehicleActivity;
           if (Array.isArray(activities) && activities.length > 0) {
+            const toStr = (v: unknown, fallback = ''): string => {
+              if (typeof v === 'string') return v;
+              if (Array.isArray(v)) return typeof v[0] === 'string' ? v[0] : fallback;
+              return v !== null && v !== undefined ? String(v) : fallback;
+            };
+            delivery.VehicleActivity = activities.map((act: any) => {
+              const mvj = act?.MonitoredVehicleJourney ?? {};
+              const mc = mvj.MonitoredCall ?? {};
+              const ocList = Array.isArray(mvj.OnwardCalls?.OnwardCall)
+                ? mvj.OnwardCalls.OnwardCall
+                : [];
+              // MTA SIRI v2 Bearing is mathematical degrees CCW from East (0=E, 90=N);
+              // normalize to standard compass azimuth (0=N, 90=E, 180=S, 270=W)
+              const rawSiriBearing = Number(mvj.Bearing);
+              const compassBearing = Number.isFinite(rawSiriBearing)
+                ? ((90 - rawSiriBearing) % 360 + 360) % 360
+                : 0;
+              return {
+                ...act,
+                MonitoredVehicleJourney: {
+                  ...mvj,
+                  Bearing: compassBearing,
+                  LineRef: toStr(mvj.LineRef),
+                  DirectionRef: String(mvj.DirectionRef) === '1' ? '1' : '0',
+                  PublishedLineName: toStr(
+                    mvj.PublishedLineName,
+                    toStr(mvj.LineRef).replace(/^MTA\s+(?:NYCT|BC)_/i, '')
+                  ),
+                  DestinationName: toStr(mvj.DestinationName, 'In Service'),
+                  OriginName: toStr(mvj.OriginName, 'Origin Terminal'),
+                  VehicleRef: toStr(mvj.VehicleRef),
+                  MonitoredCall: {
+                    ...mc,
+                    StopPointRef: toStr(mc.StopPointRef),
+                    StopPointName: toStr(mc.StopPointName, 'Approaching Stop'),
+                  },
+                  OnwardCalls: {
+                    OnwardCall: ocList.map((c: any) => ({
+                      ...c,
+                      StopPointRef: toStr(c?.StopPointRef),
+                      StopPointName: toStr(c?.StopPointName, 'Upcoming Stop'),
+                    })),
+                  },
+                },
+              };
+            });
             return res.json({
               ...liveData,
               _meta: {
@@ -380,7 +426,7 @@ async function startServer() {
   } else {
     const distPath = path.join(__dirname, 'dist');
     app.use(express.static(distPath));
-    app.get('*all', (_req, res) => {
+    app.get('*', (_req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

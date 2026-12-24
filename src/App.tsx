@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import useSWR from 'swr';
 import {
   RefreshCw,
@@ -10,6 +10,7 @@ import {
   Bell,
   Sparkles,
   User,
+  UserPlus,
   LogIn,
   LogOut,
   Building2,
@@ -21,7 +22,11 @@ import {
   LocateFixed,
   X,
   Search,
+  Pause,
+  Play,
+  Zap,
 } from 'lucide-react';
+import { SiriVehicleActivity } from './types/transit';
 import { useGpsLocation } from './hooks/useGpsLocation';
 import { GpsNearbyRoutesCard } from './components/panels/GpsNearbyRoutesCard';
 import {
@@ -29,6 +34,7 @@ import {
   fetchMtaDepotsAndRoutes,
   fetchSiriMonitoredVehicleJourney,
   fetchSiriVehicleMonitoring,
+  normalizeSiriVehicleActivity,
 } from './services/siriApi';
 import {
   fetchObaScheduleForRoute,
@@ -116,6 +122,43 @@ export default function App() {
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState<boolean>(false);
   const [pollIntervalSec, setPollIntervalSec] = useState<10 | 15>(10);
 
+  // Auto-Sync state: global switch + per-route disabled list (persisted in localStorage for mobile battery/API savings)
+  const [isGlobalAutoSyncEnabled, setIsGlobalAutoSyncEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('mta_auto_sync_global');
+      return saved !== null ? JSON.parse(saved) : true;
+    } catch {
+      return true;
+    }
+  });
+  const [pausedAutoSyncRoutes, setPausedAutoSyncRoutes] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem('mta_auto_sync_paused_routes');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  const [isAutoSyncMenuOpen, setIsAutoSyncMenuOpen] = useState<boolean>(false);
+  const [autoSyncRouteSearch, setAutoSyncRouteSearch] = useState<string>('');
+  const frozenRouteActivitiesRef = useRef<Record<string, SiriVehicleActivity[]>>({});
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mta_auto_sync_global', JSON.stringify(isGlobalAutoSyncEnabled));
+    } catch {
+      // Ignore storage errors in restricted WebViews
+    }
+  }, [isGlobalAutoSyncEnabled]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('mta_auto_sync_paused_routes', JSON.stringify(pausedAutoSyncRoutes));
+    } catch {
+      // Ignore storage errors in restricted WebViews
+    }
+  }, [pausedAutoSyncRoutes]);
+
   useEffect(() => {
     const handleQuota = () => setGmpQuotaExceeded(true);
     window.addEventListener('gmp-quota-exceeded', handleQuota);
@@ -186,6 +229,25 @@ export default function App() {
     [selectedDepotId, selectedRouteId]
   );
 
+  const pausedRoutesSet = useMemo(() => new Set(pausedAutoSyncRoutes), [pausedAutoSyncRoutes]);
+
+  // Determine whether automatic polling should run for the current route/depot selection
+  const isCurrentSelectionAutoSyncActive = useMemo(() => {
+    if (!isGlobalAutoSyncEnabled) return false;
+    if (selectedRouteId !== 'ALL') {
+      return !pausedRoutesSet.has(selectedRouteId);
+    }
+    const scopedRouteIds = selectedDepot
+      ? selectedDepot.assignedRouteIds
+      : routes.map((r) => r.id);
+    if (scopedRouteIds.length === 0) return true;
+    return scopedRouteIds.some((id) => !pausedRoutesSet.has(id));
+  }, [isGlobalAutoSyncEnabled, selectedRouteId, pausedRoutesSet, selectedDepot, routes]);
+
+  const effectiveRefreshIntervalMs = isCurrentSelectionAutoSyncActive
+    ? pollIntervalSec * 1000
+    : 0;
+
   const {
     data: siriPayload,
     isValidating: isPollingSiri,
@@ -200,7 +262,7 @@ export default function App() {
       }),
     {
       fallbackData: fallbackSiriPayload,
-      refreshInterval: pollIntervalSec * 1000,
+      refreshInterval: effectiveRefreshIntervalMs,
       revalidateOnFocus: false,
       keepPreviousData: true,
     }
@@ -210,15 +272,100 @@ export default function App() {
     siriPayload?.Siri?.ServiceDelivery?.VehicleMonitoringDelivery?.[0]?.VehicleActivity ??
     fallbackSiriPayload.Siri.ServiceDelivery.VehicleMonitoringDelivery[0].VehicleActivity;
 
-  const activities = useMemo(() => {
+  const deduplicatedActivities = useMemo(() => {
     const seen = new Set<string>();
-    return rawActivities.filter((a) => {
+    const normalized: SiriVehicleActivity[] = [];
+    for (const raw of rawActivities) {
+      const a = normalizeSiriVehicleActivity(raw);
       const ref = a?.MonitoredVehicleJourney?.VehicleRef;
-      if (!ref || seen.has(ref)) return false;
+      if (!ref || seen.has(ref)) continue;
       seen.add(ref);
-      return true;
-    });
+      normalized.push(a);
+    }
+    return normalized;
   }, [rawActivities]);
+
+  // Keep frozen snapshots for routes with Auto-Sync disabled so paused routes don't update in ALL-routes mode
+  const activities = useMemo(() => {
+    const byRoute: Record<string, SiriVehicleActivity[]> = {};
+    for (const act of deduplicatedActivities) {
+      const lineRef = act.MonitoredVehicleJourney.LineRef;
+      if (!byRoute[lineRef]) byRoute[lineRef] = [];
+      byRoute[lineRef].push(act);
+    }
+
+    // Update cached snapshot for any active (non-paused) route
+    for (const [lineRef, routeActs] of Object.entries(byRoute)) {
+      if (!pausedRoutesSet.has(lineRef) || !frozenRouteActivitiesRef.current[lineRef]) {
+        frozenRouteActivitiesRef.current[lineRef] = routeActs;
+      }
+    }
+
+    if (pausedRoutesSet.size === 0) {
+      return deduplicatedActivities;
+    }
+
+    const result: SiriVehicleActivity[] = [];
+    const seenVehicles = new Set<string>();
+
+    // Include live activities for non-paused routes
+    for (const act of deduplicatedActivities) {
+      const lineRef = act.MonitoredVehicleJourney.LineRef;
+      const vRef = act.MonitoredVehicleJourney.VehicleRef;
+      if (!pausedRoutesSet.has(lineRef)) {
+        if (!seenVehicles.has(vRef)) {
+          seenVehicles.add(vRef);
+          result.push(act);
+        }
+      }
+    }
+
+    // Include frozen snapshot activities for paused routes
+    for (const pausedRouteId of pausedRoutesSet) {
+      if (selectedRouteId !== 'ALL' && selectedRouteId !== pausedRouteId) continue;
+      const frozen = frozenRouteActivitiesRef.current[pausedRouteId] || byRoute[pausedRouteId] || [];
+      for (const act of frozen) {
+        const vRef = act.MonitoredVehicleJourney.VehicleRef;
+        if (!seenVehicles.has(vRef)) {
+          seenVehicles.add(vRef);
+          result.push(act);
+        }
+      }
+    }
+
+    return result;
+  }, [deduplicatedActivities, pausedRoutesSet, selectedRouteId]);
+
+  const toggleRouteAutoSync = useCallback(
+    (routeId: string) => {
+      setPausedAutoSyncRoutes((prev) => {
+        const isPaused = prev.includes(routeId);
+        if (isPaused) {
+          return prev.filter((id) => id !== routeId);
+        } else {
+          // Snapshot current activities for this route before pausing
+          const currentForRoute = deduplicatedActivities.filter(
+            (a) => a.MonitoredVehicleJourney.LineRef === routeId
+          );
+          if (currentForRoute.length > 0) {
+            frozenRouteActivitiesRef.current[routeId] = currentForRoute;
+          }
+          return [...prev, routeId];
+        }
+      });
+    },
+    [deduplicatedActivities]
+  );
+
+  const pauseAllRoutesAutoSync = useCallback(() => {
+    const allIds = routes.map((r) => r.id);
+    setPausedAutoSyncRoutes(allIds);
+  }, [routes]);
+
+  const resumeAllRoutesAutoSync = useCallback(() => {
+    setPausedAutoSyncRoutes([]);
+    setIsGlobalAutoSyncEnabled(true);
+  }, []);
 
   // Filter activities to nearby routes when GPS is active and user wants map focused on their location
   const displayActivities = useMemo(() => {
@@ -246,12 +393,26 @@ export default function App() {
     [selectedVehicleRef]
   );
 
+  const selectedVehicleActivity = useMemo(
+    () =>
+      selectedVehicleRef
+        ? activities.find((a) => a.MonitoredVehicleJourney.VehicleRef === selectedVehicleRef) ?? null
+        : null,
+    [activities, selectedVehicleRef]
+  );
+
+  const isSelectedVehicleRouteAutoSyncActive = useMemo(() => {
+    if (!isCurrentSelectionAutoSyncActive) return false;
+    if (!selectedVehicleActivity) return true;
+    return !pausedRoutesSet.has(selectedVehicleActivity.MonitoredVehicleJourney.LineRef);
+  }, [isCurrentSelectionAutoSyncActive, selectedVehicleActivity, pausedRoutesSet]);
+
   const { data: journeyTrace, isLoading: isLoadingTrace } = useSWR(
     selectedVehicleRef ? ['siri-monitored-journey', selectedVehicleRef] : null,
     () => fetchSiriMonitoredVehicleJourney(selectedVehicleRef!),
     {
       fallbackData: fallbackJourneyTrace ?? undefined,
-      refreshInterval: pollIntervalSec * 1000,
+      refreshInterval: isSelectedVehicleRouteAutoSyncActive ? pollIntervalSec * 1000 : 0,
       revalidateOnFocus: false,
       keepPreviousData: true,
     }
@@ -475,7 +636,323 @@ export default function App() {
           </div>
         )}
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          {/* Auto-Sync Per-Route & Global Toggle Control */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsAutoSyncMenuOpen((prev) => !prev)}
+              aria-expanded={isAutoSyncMenuOpen}
+              title="Configure Auto-Sync per route to reduce API usage and mobile battery consumption"
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+                !isCurrentSelectionAutoSyncActive
+                  ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/40'
+                  : pausedAutoSyncRoutes.length > 0
+                  ? 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border-sky-500/40'
+                  : 'bg-slate-900 hover:bg-slate-800 text-slate-200 border-slate-800'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  !isCurrentSelectionAutoSyncActive
+                    ? 'bg-amber-400'
+                    : isPollingSiri
+                    ? 'bg-emerald-400 animate-ping'
+                    : 'bg-emerald-400'
+                }`}
+              />
+              <span>Auto-Sync</span>
+              <span
+                className={`px-1.5 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider ${
+                  !isCurrentSelectionAutoSyncActive
+                    ? 'bg-amber-500/20 text-amber-300'
+                    : pausedAutoSyncRoutes.length > 0
+                    ? 'bg-sky-500/20 text-sky-300'
+                    : 'bg-emerald-500/20 text-emerald-300'
+                }`}
+              >
+                {!isGlobalAutoSyncEnabled
+                  ? 'OFF'
+                  : selectedRouteId !== 'ALL' && pausedRoutesSet.has(selectedRouteId)
+                  ? 'PAUSED'
+                  : pausedAutoSyncRoutes.length > 0
+                  ? `${ Math.max(0, routes.length - pausedAutoSyncRoutes.length)}/${routes.length}`
+                  : `${pollIntervalSec}s`}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                  isAutoSyncMenuOpen ? 'rotate-180 text-sky-400' : ''
+                }`}
+              />
+            </button>
+
+            {isAutoSyncMenuOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40"
+                  onClick={() => setIsAutoSyncMenuOpen(false)}
+                />
+                <div className="fixed sm:absolute right-2 sm:right-0 top-14 sm:top-full sm:mt-2 z-50 w-[calc(100vw-1rem)] max-w-sm bg-slate-950/95 backdrop-blur-xl border border-slate-800 rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[80vh]">
+                  {/* Header */}
+                  <div className="px-3.5 py-3 border-b border-slate-800/90 flex items-start justify-between gap-2 bg-slate-900/60">
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <Zap className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-100">
+                          Auto-Sync &amp; Battery Saver
+                        </h3>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Disable automatic SIRI polling on specific routes to save mobile battery &amp; API bandwidth.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setIsAutoSyncMenuOpen(false)}
+                      className="p-1 text-slate-400 hover:text-slate-200 rounded-lg hover:bg-slate-800/80 transition-colors"
+                      aria-label="Close Auto-Sync settings"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Global Auto-Sync Master Controls */}
+                  <div className="p-3 border-b border-slate-800/80 bg-slate-900/30 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-semibold text-slate-200">
+                          Master Auto-Sync Polling
+                        </div>
+                        <div className="text-[11px] text-slate-400">
+                          {isGlobalAutoSyncEnabled
+                            ? `Active routes poll every ${pollIntervalSec}s`
+                            : 'All background API polling paused'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsGlobalAutoSyncEnabled((prev) => !prev)}
+                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
+                          isGlobalAutoSyncEnabled
+                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
+                            : 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30'
+                        }`}
+                      >
+                        {isGlobalAutoSyncEnabled ? (
+                          <>
+                            <Pause className="w-3 h-3" />
+                            <span>Pause All</span>
+                          </>
+                        ) : (
+                          <>
+                            <Play className="w-3 h-3" />
+                            <span>Resume</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800/60">
+                      <div className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                        <span>Poll Interval:</span>
+                        <button
+                          type="button"
+                          onClick={() => setPollIntervalSec(10)}
+                          className={`px-2 py-0.5 rounded font-mono text-[11px] transition-colors cursor-pointer ${
+                            pollIntervalSec === 10
+                              ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold'
+                              : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
+                          }`}
+                        >
+                          10s
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setPollIntervalSec(15)}
+                          className={`px-2 py-0.5 rounded font-mono text-[11px] transition-colors cursor-pointer ${
+                            pollIntervalSec === 15
+                              ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40 font-semibold'
+                              : 'bg-slate-900 text-slate-400 border border-slate-800 hover:text-slate-200'
+                          }`}
+                        >
+                          15s (Battery Saver)
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => refreshSiriNow()}
+                        className="flex items-center gap-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium border border-slate-700 transition-colors cursor-pointer"
+                      >
+                        <RefreshCw
+                          className={`w-3 h-3 text-sky-400 ${isPollingSiri ? 'animate-spin' : ''}`}
+                        />
+                        <span>Sync Now</span>
+                      </button>
+                    </div>
+
+                    {/* Quick Toggle for Currently Selected Route */}
+                    {selectedRouteId !== 'ALL' && (
+                      <div className="p-2 rounded-lg bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-[10px] font-mono uppercase tracking-wider text-sky-400">
+                            Selected Route
+                          </div>
+                          <div className="text-xs font-semibold text-slate-100 truncate">
+                            {routes.find((r) => r.id === selectedRouteId)?.shortName ??
+                              selectedRouteId}{' '}
+                            Auto-Sync
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => toggleRouteAutoSync(selectedRouteId)}
+                          className={`px-2.5 py-1 rounded text-xs font-semibold border transition-colors shrink-0 cursor-pointer ${
+                            pausedRoutesSet.has(selectedRouteId)
+                              ? 'bg-amber-500/20 text-amber-300 border-amber-500/40 hover:bg-amber-500/30'
+                              : 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
+                          }`}
+                        >
+                          {pausedRoutesSet.has(selectedRouteId) ? 'Paused (Tap to Enable)' : 'Enabled'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Per-Route Filter & Bulk Actions */}
+                  <div className="p-2.5 border-b border-slate-800/80 bg-slate-950 flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                        Per-Route Auto-Sync ({Math.max(0, routes.length - pausedAutoSyncRoutes.length)}/{routes.length} Active)
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={resumeAllRoutesAutoSync}
+                          className="text-[11px] text-sky-400 hover:text-sky-300 font-medium cursor-pointer"
+                        >
+                          Enable All
+                        </button>
+                        <span className="text-slate-700">·</span>
+                        <button
+                          type="button"
+                          onClick={pauseAllRoutesAutoSync}
+                          className="text-[11px] text-amber-400 hover:text-amber-300 font-medium cursor-pointer"
+                        >
+                          Disable All
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={autoSyncRouteSearch}
+                        onChange={(e) => setAutoSyncRouteSearch(e.target.value)}
+                        placeholder="Filter routes (e.g. Q58, B24, M60)..."
+                        className="w-full pl-8 pr-7 py-1.5 bg-slate-900 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500/60"
+                      />
+                      {autoSyncRouteSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setAutoSyncRouteSearch('')}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Per-Route List */}
+                  <div className="overflow-y-auto divide-y divide-slate-800/60 max-h-64">
+                    {routes
+                      .filter((r) => {
+                        const q = autoSyncRouteSearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          r.shortName.toLowerCase().includes(q) ||
+                          r.longName.toLowerCase().includes(q) ||
+                          r.id.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((route) => {
+                        const isRoutePaused =
+                          !isGlobalAutoSyncEnabled || pausedRoutesSet.has(route.id);
+                        const isSpecificallyPaused = pausedRoutesSet.has(route.id);
+                        const busCount = deduplicatedActivities.filter(
+                          (a) => a.MonitoredVehicleJourney.LineRef === route.id
+                        ).length;
+
+                        return (
+                          <div
+                            key={route.id}
+                            className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-900/50 transition-colors"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className="px-2 py-0.5 rounded text-[11px] font-bold font-mono shrink-0"
+                                style={{
+                                  backgroundColor: `#${route.color || '0284c7'}`,
+                                  color: `#${route.textColor || 'ffffff'}`,
+                                }}
+                              >
+                                {route.shortName}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-xs font-medium text-slate-200 truncate">
+                                  {route.longName}
+                                </div>
+                                <div className="text-[10px] text-slate-500 font-mono">
+                                  {busCount} {busCount === 1 ? 'bus' : 'buses'} ·{' '}
+                                  {isRoutePaused ? 'Polling paused' : `Every ${pollIntervalSec}s`}
+                                </div>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => toggleRouteAutoSync(route.id)}
+                              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors shrink-0 cursor-pointer ${
+                                isSpecificallyPaused
+                                  ? 'bg-slate-900 text-amber-400 border-amber-500/40 hover:bg-amber-500/15'
+                                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 hover:bg-emerald-500/25'
+                              }`}
+                            >
+                              {isSpecificallyPaused ? 'Paused' : 'Auto-Sync ON'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                  </div>
+
+                  {/* Footer Status */}
+                  <div className="px-3.5 py-2 bg-slate-900/80 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between gap-2">
+                    <span>
+                      {!isGlobalAutoSyncEnabled
+                        ? 'Battery Saver: 100% background polling paused'
+                        : pausedAutoSyncRoutes.length > 0
+                        ? `Battery Saver: ${pausedAutoSyncRoutes.length} route${
+                            pausedAutoSyncRoutes.length === 1 ? '' : 's'
+                          } paused`
+                        : 'All routes syncing automatically'}
+                    </span>
+                    {pausedAutoSyncRoutes.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={resumeAllRoutesAutoSync}
+                        className="text-sky-400 hover:underline font-medium shrink-0 cursor-pointer"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
           <button
             type="button"
             onClick={() => setIsCommuterAlertsOpen(true)}
@@ -487,27 +964,38 @@ export default function App() {
 
           {currentUser ? (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-400 hidden xl:inline font-mono">
-                {currentUser.email?.split('@')[0]}
+              <span className="text-xs text-slate-300 hidden xl:inline font-mono">
+                {currentUser.displayName || currentUser.email?.split('@')[0]}
               </span>
               <button
                 type="button"
-                onClick={signOut}
-                title="Sign out"
-                className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
+                onClick={() => signOut()}
+                title="Sign out of your account"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:text-rose-300 bg-slate-900 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-500/40 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Sign Out</span>
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={signIn}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap"
-            >
-              <LogIn className="w-3.5 h-3.5" />
-              <span>Sign In</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => signIn('login')}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <LogIn className="w-3.5 h-3.5 text-sky-400" />
+                <span>Log In</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => signIn('register')}
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Register</span>
+              </button>
+            </div>
           )}
 
           <button
@@ -819,14 +1307,25 @@ export default function App() {
             <div className="px-2.5 py-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-slate-950/90 backdrop-blur-md border border-slate-700/80 shadow-xl flex items-center gap-2 sm:gap-2.5 text-xs shrink-0 whitespace-nowrap">
               <div className="text-slate-300 font-mono tabular-nums">
                 SIRI Poll:{' '}
-                <button
-                  type="button"
-                  onClick={() => setPollIntervalSec((p) => (p === 10 ? 15 : 10))}
-                  className="text-sky-400 hover:underline font-semibold cursor-pointer"
-                  title="Toggle SIRI Polling Interval"
-                >
-                  {pollIntervalSec}s
-                </button>
+                {isCurrentSelectionAutoSyncActive ? (
+                  <button
+                    type="button"
+                    onClick={() => setPollIntervalSec((p) => (p === 10 ? 15 : 10))}
+                    className="text-sky-400 hover:underline font-semibold cursor-pointer"
+                    title="Toggle SIRI Polling Interval"
+                  >
+                    {pollIntervalSec}s
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setIsAutoSyncMenuOpen(true)}
+                    className="text-amber-400 hover:underline font-semibold cursor-pointer"
+                    title="Auto-Sync is paused for this selection. Click to configure."
+                  >
+                    PAUSED
+                  </button>
+                )}
               </div>
 
               <span aria-hidden="true" className="text-slate-700">

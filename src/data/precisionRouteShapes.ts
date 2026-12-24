@@ -769,6 +769,55 @@ export const RAW_PRECISION_STREET_PATHS: Record<string, LatLngPoint[]> = {
     { lat: 40.74976, lng: -73.88431 }, // 82nd St & 37th Ave (Jackson Heights Terminal)
   ],
 
+  // Q67: Long Island City (Court Sq / Jackson Ave / 21st St) - Borden Ave - Laurel Hill Blvd - Queens-Midtown Expy Service Rd - 55th Ave - Maurice Ave / 65th Pl - Maspeth (69th St & Grand Ave) - Middle Village / Ridgewood (Metropolitan Ave & Fresh Pond Rd)
+  'MTA NYCT_Q67': [
+    // Long Island City Court Square & Hunters Point Corridor
+    { lat: 40.747150, lng: -73.944210 }, // Jackson Ave & 45th Ave / Court Sq (Court Sq E/G/M/7 Subway Hub)
+    { lat: 40.745820, lng: -73.945880 }, // Jackson Ave & Pearson St / Davis St
+    { lat: 40.744350, lng: -73.947680 }, // Jackson Ave & 47th Ave
+    { lat: 40.743120, lng: -73.949180 }, // Jackson Ave & 48th Ave (Hunters Point Ave 7 Subway / LIRR)
+    { lat: 40.742250, lng: -73.950250 }, // Jackson Ave & 49th Ave (Right Turn onto 49th Ave Westbound)
+    { lat: 40.742680, lng: -73.952050 }, // 49th Ave & 11th St (Hunters Point)
+    { lat: 40.742120, lng: -73.953220 }, // 21st St & 49th Ave (Left Turn onto 21st St Southbound)
+    { lat: 40.740650, lng: -73.953580 }, // 21st St & 50th Ave
+    { lat: 40.739380, lng: -73.953880 }, // 21st St & Borden Ave (Left Turn onto Borden Ave Eastbound)
+    // Borden Avenue & Laurel Hill Boulevard (Dutch Kills / Calvary Cemetery Corridor)
+    { lat: 40.739050, lng: -73.951150 }, // Borden Ave & 23rd St
+    { lat: 40.738620, lng: -73.948250 }, // Borden Ave & 27th St (Pulaski Bridge Underpass)
+    { lat: 40.738080, lng: -73.944520 }, // Borden Ave & 30th St / 31st St
+    { lat: 40.737510, lng: -73.940850 }, // Borden Ave & Van Dam St (Long Island Expy Underpass)
+    { lat: 40.737020, lng: -73.937250 }, // Borden Ave & Review Ave / Greenpoint Ave
+    { lat: 40.736680, lng: -73.934120 }, // Laurel Hill Blvd & 43rd St (First Calvary Cemetery Gate)
+    { lat: 40.736180, lng: -73.929850 }, // Laurel Hill Blvd & 45th St (Calvary Cemetery)
+    { lat: 40.735680, lng: -73.925580 }, // Laurel Hill Blvd & 48th St / Kosciuszko Bridge Approach
+    // Queens-Midtown Expy Service Rd -> 55th Ave -> 58th St -> Maurice Ave -> 53rd Dr -> 65th Pl (Maspeth Cemetery Belt)
+    { lat: 40.734950, lng: -73.922450 }, // Queens-Midtown Expy Service Rd & 52nd St
+    { lat: 40.734650, lng: -73.921280 }, // Queens-Midtown Expy Service Rd & 54th St (New Calvary Cemetery)
+    { lat: 40.733820, lng: -73.916850 }, // 55th Ave & 56th St
+    { lat: 40.733250, lng: -73.913250 }, // 55th Ave & 58th St (Right Turn onto 58th St Southbound)
+    { lat: 40.731150, lng: -73.912680 }, // 58th St & Maurice Ave (Left Turn onto Maurice Ave Eastbound)
+    { lat: 40.730280, lng: -73.910250 }, // Maurice Ave & 61st St
+    { lat: 40.729450, lng: -73.907150 }, // Maurice Ave & 65th St / 53rd Dr (Mount Zion Cemetery)
+    { lat: 40.728820, lng: -73.904120 }, // 53rd Dr & 65th Pl (Right Turn onto 65th Pl Southbound)
+    { lat: 40.727350, lng: -73.903850 }, // 65th Pl & 54th Ave
+    { lat: 40.726120, lng: -73.903580 }, // 65th Pl & Maurice Ave / Jay Ave
+    { lat: 40.725480, lng: -73.901250 }, // Jay Ave & 68th St (Maspeth)
+    { lat: 40.725150, lng: -73.896050 }, // 69th St & 53rd Ave (Right Turn onto 69th St Southbound)
+    // 69th Street Maspeth & Middle Village North-South Arterial
+    { lat: 40.724050, lng: -73.895880 }, // 69th St & Grand Ave (Maspeth Village Commercial Hub - Q58/Q59 Transfer)
+    { lat: 40.722450, lng: -73.895520 }, // 69th St & 56th Ave / Perry Ave
+    { lat: 40.720850, lng: -73.895150 }, // 69th St & 58th Ave / Caldwell Ave
+    { lat: 40.719250, lng: -73.894780 }, // 69th St & Eliot Ave (Maspeth / Middle Village - Q38 Transfer)
+    { lat: 40.717650, lng: -73.894420 }, // 69th St & 62nd Ave
+    { lat: 40.716150, lng: -73.894080 }, // 69th St & Juniper Blvd North / Juniper Valley Rd
+    { lat: 40.714650, lng: -73.893750 }, // 69th St & 66th Ave
+    { lat: 40.713150, lng: -73.893420 }, // 69th St & Metropolitan Ave (Middle Village-Metropolitan Ave M Subway / Metro Mall)
+    // Metropolitan Avenue Westbound to Fresh Pond Road (Ridgewood / Middle Village Terminal)
+    { lat: 40.713080, lng: -73.895250 }, // Metropolitan Ave & 67th St (Middle Village M Subway Station / Rentar Plaza)
+    { lat: 40.713020, lng: -73.897550 }, // Metropolitan Ave & 65th St (All Faiths Cemetery)
+    { lat: 40.712950, lng: -73.899850 }, // Metropolitan Ave & Fresh Pond Rd (Ridgewood / Middle Village Terminal - Q54/Q39/B38)
+  ],
+
   // Q25: College Point to Jamaica LIRR Station via Kissena Blvd & Parsons Blvd
   'MTA NYCT_Q25': [
     { lat: 40.7912, lng: -73.8485 }, // Poppenhusen Ave & 119th St (College Point)
@@ -1099,7 +1148,8 @@ export function getPrecisionRouteShape(routeId: string, fallbackPoints: LatLngPo
     return PRECISION_CACHE.get(routeId)!;
   }
 
-  const raw = RAW_PRECISION_STREET_PATHS[routeId];
+  const normalizedId = routeId.replace(/^MTABC_/i, 'MTA NYCT_');
+  const raw = RAW_PRECISION_STREET_PATHS[routeId] || RAW_PRECISION_STREET_PATHS[normalizedId];
   const source = raw && raw.length >= 2 ? raw : fallbackPoints;
 
   // 1. Smooth street corners first to reflect realistic vehicular turning radii

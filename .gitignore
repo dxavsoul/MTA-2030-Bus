@@ -1,4 +1,9 @@
 node_modules
 dist
+server.js
 .env
+.env.local
+.env.*.local
 .DS_Store
+.aistudio
+npm-debug.log*

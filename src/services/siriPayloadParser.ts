@@ -261,6 +261,161 @@ export function calculateFleetOccupancySummary(
 }
 
 /**
+ * Safely normalizes a SIRI v1/v2 string or string[] field into a plain string.
+ * MTA BusTime SIRI v2 returns fields like DestinationName, PublishedLineName,
+ * OriginName, and StopPointName as single-element string arrays (e.g. ["Q58"]).
+ */
+export function normalizeSiriString(val: unknown, fallback = ''): string {
+  if (typeof val === 'string') return val;
+  if (Array.isArray(val)) {
+    const first = val.find((item) => typeof item === 'string' && item.trim().length > 0);
+    return typeof first === 'string' ? first : fallback;
+  }
+  if (val !== null && val !== undefined) {
+    return String(val);
+  }
+  return fallback;
+}
+
+/**
+ * Normalizes a single SIRI VehicleActivity so all string fields (DestinationName,
+ * PublishedLineName, OriginName, StopPointName) are guaranteed strings rather than string[].
+ */
+export function normalizeSiriVehicleActivity(act: SiriVehicleActivity | any): SiriVehicleActivity {
+  const mvj = act?.MonitoredVehicleJourney ?? {};
+  const lineRef = normalizeSiriString(mvj.LineRef, 'MTA NYCT_UNKNOWN');
+  const publishedLineName = normalizeSiriString(
+    mvj.PublishedLineName,
+    lineRef.replace(/^MTA\s+(?:NYCT|BC)_/i, '')
+  );
+  const destinationName = normalizeSiriString(mvj.DestinationName, 'In Service');
+  const originName = normalizeSiriString(mvj.OriginName, 'Origin Terminal');
+  const vehicleRef = normalizeSiriString(mvj.VehicleRef, 'MTA NYCT_0000');
+  const directionRef: '0' | '1' = String(mvj.DirectionRef) === '1' ? '1' : '0';
+
+  const rawMonitoredCall = mvj.MonitoredCall ?? {};
+  const monitoredCall = {
+    ...rawMonitoredCall,
+    StopPointRef: normalizeSiriString(rawMonitoredCall.StopPointRef, 'MTA_STOP'),
+    VisitNumber: typeof rawMonitoredCall.VisitNumber === 'number' ? rawMonitoredCall.VisitNumber : 1,
+    StopPointName: normalizeSiriString(rawMonitoredCall.StopPointName, 'Approaching Stop'),
+    AimedArrivalTime: normalizeSiriString(
+      rawMonitoredCall.AimedArrivalTime || rawMonitoredCall.ExpectedArrivalTime,
+      new Date().toISOString()
+    ),
+    ExpectedArrivalTime: normalizeSiriString(
+      rawMonitoredCall.ExpectedArrivalTime || rawMonitoredCall.AimedArrivalTime,
+      new Date().toISOString()
+    ),
+    Extensions: {
+      ...rawMonitoredCall.Extensions,
+      Distances: {
+        PresentableDistance: normalizeSiriString(
+          rawMonitoredCall.Extensions?.Distances?.PresentableDistance,
+          'en route'
+        ),
+        DistanceFromCall:
+          typeof rawMonitoredCall.Extensions?.Distances?.DistanceFromCall === 'number'
+            ? rawMonitoredCall.Extensions.Distances.DistanceFromCall
+            : 250,
+        StopsFromCall:
+          typeof rawMonitoredCall.Extensions?.Distances?.StopsFromCall === 'number'
+            ? rawMonitoredCall.Extensions.Distances.StopsFromCall
+            : 0,
+        CallDistanceAlongRoute:
+          typeof rawMonitoredCall.Extensions?.Distances?.CallDistanceAlongRoute === 'number'
+            ? rawMonitoredCall.Extensions.Distances.CallDistanceAlongRoute
+            : 0,
+      },
+    },
+  };
+
+  const rawOnwardCalls = Array.isArray(mvj.OnwardCalls?.OnwardCall)
+    ? mvj.OnwardCalls.OnwardCall
+    : [];
+  const onwardCall = rawOnwardCalls.map((call: any) => ({
+    ...call,
+    StopPointRef: normalizeSiriString(call?.StopPointRef, 'MTA_STOP'),
+    VisitNumber: typeof call?.VisitNumber === 'number' ? call.VisitNumber : 1,
+    StopPointName: normalizeSiriString(call?.StopPointName, 'Upcoming Stop'),
+    Extensions: {
+      ...call?.Extensions,
+      Distances: {
+        PresentableDistance: normalizeSiriString(
+          call?.Extensions?.Distances?.PresentableDistance,
+          'upcoming'
+        ),
+        DistanceFromCall:
+          typeof call?.Extensions?.Distances?.DistanceFromCall === 'number'
+            ? call.Extensions.Distances.DistanceFromCall
+            : 500,
+        StopsFromCall:
+          typeof call?.Extensions?.Distances?.StopsFromCall === 'number'
+            ? call.Extensions.Distances.StopsFromCall
+            : 1,
+        CallDistanceAlongRoute:
+          typeof call?.Extensions?.Distances?.CallDistanceAlongRoute === 'number'
+            ? call.Extensions.Distances.CallDistanceAlongRoute
+            : 0,
+      },
+    },
+  }));
+
+  return {
+    ...act,
+    RecordedAtTime: normalizeSiriString(act?.RecordedAtTime, new Date().toISOString()),
+    MonitoredVehicleJourney: {
+      ...mvj,
+      LineRef: lineRef,
+      DirectionRef: directionRef,
+      PublishedLineName: publishedLineName,
+      OperatorRef: normalizeSiriString(mvj.OperatorRef, 'MTA NYCT'),
+      OriginRef: normalizeSiriString(mvj.OriginRef, ''),
+      OriginName: originName,
+      DestinationRef: normalizeSiriString(mvj.DestinationRef, ''),
+      DestinationName: destinationName,
+      VehicleRef: vehicleRef,
+      BlockRef: normalizeSiriString(mvj.BlockRef, ''),
+      Bearing: typeof mvj.Bearing === 'number' ? mvj.Bearing : 0,
+      VehicleLocation: {
+        Longitude: Number(mvj.VehicleLocation?.Longitude ?? -73.935),
+        Latitude: Number(mvj.VehicleLocation?.Latitude ?? 40.732),
+      },
+      MonitoredCall: monitoredCall,
+      OnwardCalls: {
+        OnwardCall: onwardCall,
+      },
+    },
+  };
+}
+
+/**
+ * Normalizes all VehicleActivity records inside a SIRI VehicleMonitoringResponse payload.
+ */
+export function normalizeSiriVehicleMonitoringResponse(
+  payload: SiriVehicleMonitoringResponse | any
+): SiriVehicleMonitoringResponse {
+  const deliveries = payload?.Siri?.ServiceDelivery?.VehicleMonitoringDelivery;
+  if (!Array.isArray(deliveries)) return payload;
+
+  return {
+    ...payload,
+    Siri: {
+      ...payload.Siri,
+      ServiceDelivery: {
+        ...payload.Siri.ServiceDelivery,
+        VehicleMonitoringDelivery: deliveries.map((del: any) => ({
+          ...del,
+          VehicleActivity: Array.isArray(del?.VehicleActivity)
+            ? del.VehicleActivity.map(normalizeSiriVehicleActivity)
+            : [],
+        })),
+      },
+    },
+  };
+}
+
+/**
  * Parses and extracts normalized vehicle activities from a full SIRI response.
  */
 export function parseSiriVehicleMonitoringResponse(
@@ -272,7 +427,8 @@ export function parseSiriVehicleMonitoringResponse(
   source: string;
 } {
   const delivery = payload?.Siri?.ServiceDelivery?.VehicleMonitoringDelivery?.[0];
-  const activities = Array.isArray(delivery?.VehicleActivity) ? delivery.VehicleActivity : [];
+  const rawActivities = Array.isArray(delivery?.VehicleActivity) ? delivery.VehicleActivity : [];
+  const activities = rawActivities.map(normalizeSiriVehicleActivity);
   const fleetSummary = calculateFleetOccupancySummary(activities);
   const timestamp = delivery?.ResponseTimestamp ?? new Date().toISOString();
   const source = payload?._meta?.source ?? 'SIRI_CACHE';
@@ -284,3 +440,4 @@ export function parseSiriVehicleMonitoringResponse(
     source,
   };
 }
+

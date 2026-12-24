@@ -35,6 +35,8 @@ import {
 } from '../../data/nycMtaCache';
 import { createGoogleMapsTransparentBuildingOverlay } from '../../lib/webglBuildingOverlay';
 import { UserGpsLocation } from '../../services/gpsLocationService';
+import { detectArticulatedCoach } from '../../lib/mtaBus3DFactory';
+import { getMta3DBusSpriteDataUrl } from '../../lib/mtaBus3DSpriteRenderer';
 
 interface GoogleMapsWebGLCanvasProps {
   apiKey: string;
@@ -84,6 +86,7 @@ const MapRouteAndOverlayController: React.FC<{
   directionFilter?: 'ALL' | '0' | '1';
   onSelectRoute?: (routeId: string) => void;
   onHoverRoute?: (routeId: string | null) => void;
+  onViewportChange?: (viewport: { heading: number; zoom: number }) => void;
 }> = ({
   buildingOpacity,
   showBuildings,
@@ -102,6 +105,7 @@ const MapRouteAndOverlayController: React.FC<{
   directionFilter = 'ALL',
   onSelectRoute,
   onHoverRoute,
+  onViewportChange,
 }) => {
   const map = useMap();
   const overlayRef = useRef<ReturnType<typeof createGoogleMapsTransparentBuildingOverlay> | null>(
@@ -113,10 +117,30 @@ const MapRouteAndOverlayController: React.FC<{
   // Keep latest callbacks in refs so polyline rendering doesn't re-trigger on parent re-renders
   const onSelectRouteRef = useRef(onSelectRoute);
   const onHoverRouteRef = useRef(onHoverRoute);
+  const onViewportChangeRef = useRef(onViewportChange);
   useEffect(() => {
     onSelectRouteRef.current = onSelectRoute;
     onHoverRouteRef.current = onHoverRoute;
-  }, [onSelectRoute, onHoverRoute]);
+    onViewportChangeRef.current = onViewportChange;
+  }, [onSelectRoute, onHoverRoute, onViewportChange]);
+
+  // Track map rotation heading and zoom level so 3D MTA buses stay aligned with street orientation
+  useEffect(() => {
+    if (!map) return;
+    const syncViewport = () => {
+      onViewportChangeRef.current?.({
+        heading: map.getHeading() || 0,
+        zoom: map.getZoom() || 12,
+      });
+    };
+    syncViewport();
+    const headingListener = map.addListener('heading_changed', syncViewport);
+    const zoomListener = map.addListener('zoom_changed', syncViewport);
+    return () => {
+      headingListener.remove();
+      zoomListener.remove();
+    };
+  }, [map]);
 
   // Track last-fitted route/depot/vehicle/reset triggers so user zoom/pan into one section is preserved
   const lastFittedRouteIdRef = useRef<string | null>(null);
@@ -521,6 +545,11 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
     seq: number;
   } | null>(null);
   const [directionFilter, setDirectionFilter] = useState<'ALL' | '0' | '1'>('ALL');
+  const [mapViewport, setMapViewport] = useState<{ heading: number; zoom: number }>({
+    heading: 0,
+    zoom: 12,
+  });
+  const [hoveredVehicleRef, setHoveredVehicleRef] = useState<string | null>(null);
 
   // Reset direction filter when selected route changes
   useEffect(() => {
@@ -636,6 +665,7 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
             directionFilter={directionFilter}
             onSelectRoute={onSelectRoute}
             onHoverRoute={onHoverRoute}
+            onViewportChange={setMapViewport}
           />
 
           {/* Interactive Stops along Selected Route */}
@@ -779,27 +809,45 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
             );
           })}
 
-          {/* Real-Time Active SIRI Bus Vehicles */}
+          {/* Real-Time Active 3D MTA Bus Vehicles */}
           {Array.from(
             new globalThis.Map(
               directionFilteredActivities.map((a) => [a.MonitoredVehicleJourney.VehicleRef, a])
             ).values()
           ).map((act) => {
             const mvj = act.MonitoredVehicleJourney;
-            const vRef = mvj.VehicleRef;
+            const vRef = String(mvj.VehicleRef || '');
             const shortNum = vRef.replace('MTA NYCT_', '');
             const isSelected = selectedVehicleRef === vRef;
-            const bearing = mvj.Bearing ?? 0;
+            const isHovered = hoveredVehicleRef === vRef;
+            const bearing = typeof mvj.Bearing === 'number' && Number.isFinite(mvj.Bearing) ? mvj.Bearing : 0;
             const dirRef = String(mvj.DirectionRef) === '0' ? '0' : '1';
-            const shortDest = (mvj.DestinationName || '').split('/')[0]?.split('(')[0]?.trim() || 'In Service';
+            const destNameStr = Array.isArray(mvj.DestinationName)
+              ? mvj.DestinationName[0] || ''
+              : String(mvj.DestinationName || '');
+            const pubLineNameStr = Array.isArray(mvj.PublishedLineName)
+              ? mvj.PublishedLineName[0] || ''
+              : String(mvj.PublishedLineName || '');
+            const shortDest =
+              destNameStr.split('/')[0]?.split('(')[0]?.trim() || 'In Service';
 
-            // Route color matching
             const lineDef = ROUTE_CATALOG.find(
-              (r) => r.route.id === mvj.LineRef || r.route.shortName === mvj.PublishedLineName
+              (r) => r.route.id === mvj.LineRef || r.route.shortName === pubLineNameStr
             );
             const routeColor = lineDef?.route.color ? `#${lineDef.route.color}` : '#06B6D4';
 
             const occupancy = parseVehicleOccupancy(mvj);
+            const isArticulated = detectArticulatedCoach(mvj);
+            const relativeCompassDeg = ((bearing - mapViewport.heading) % 360 + 360) % 360;
+            const busSpriteUrl = getMta3DBusSpriteDataUrl({
+              relativeCompassDeg,
+              isArticulated,
+              isSelected,
+            });
+
+            const zoomScale = Math.max(0.76, Math.min(1.38, 0.76 + (mapViewport.zoom - 11) * 0.11));
+            const basePx = isArticulated ? 62 : 52;
+            const spritePx = Math.round(basePx * zoomScale * (isSelected ? 1.15 : 1));
 
             return (
               <AdvancedMarker
@@ -809,76 +857,94 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
                   lng: mvj.VehicleLocation.Longitude,
                 }}
                 onClick={() => onSelectVehicle(isSelected ? null : vRef)}
-                zIndex={isSelected ? 60 : 35}
+                zIndex={isSelected ? 65 : isHovered ? 55 : 35}
               >
                 <div
-                  className={`flex items-center gap-1.5 px-2 py-1 rounded-lg border font-mono text-[11px] font-bold cursor-pointer transition-all shadow-md select-none ${
-                    isSelected
-                      ? 'bg-sky-500 text-slate-950 border-white ring-2 ring-sky-400/60 scale-110 shadow-sky-500/40'
-                      : 'bg-slate-950/90 text-slate-100 border-slate-700/90 hover:border-sky-400 hover:scale-105'
-                  }`}
-                  style={{
-                    borderLeftColor: routeColor,
-                    borderLeftWidth: '4px',
-                  }}
-                  title={`Bus #${shortNum} (${mvj.PublishedLineName}) · Dir ${dirRef} → ${mvj.DestinationName} · Load: ${occupancy.label}`}
+                  className="relative flex flex-col items-center cursor-pointer select-none translate-y-1/2 group"
+                  onMouseEnter={() => setHoveredVehicleRef(vRef)}
+                  onMouseLeave={() => setHoveredVehicleRef(null)}
+                  title={`MTA ${isArticulated ? '60ft Articulated' : '40ft'} Bus #${shortNum} (${pubLineNameStr}) → ${destNameStr} · Load: ${occupancy.label}`}
                 >
-                  {/* Bearing Heading Arrow */}
+                  {/* Hover / Selected Detailed Telemetry Card */}
+                  {(isSelected || isHovered) && (
+                    <div
+                      className="absolute bottom-full mb-7 w-56 p-2 rounded-md bg-slate-950/95 border border-slate-700/90 text-left shadow-xl backdrop-blur-md pointer-events-none z-50"
+                      style={{ left: '50%', transform: 'translateX(-50%)' }}
+                    >
+                      <div className="flex items-center justify-between gap-1 text-[11px] font-bold text-white">
+                        <span className="truncate">
+                          {pubLineNameStr} · #{shortNum}
+                        </span>
+                        <span className="px-1 py-0.2 rounded bg-slate-800 border border-slate-700 font-mono text-[9px] text-amber-300 shrink-0">
+                          {isArticulated ? '60ft ARTIC' : '40ft STD'}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-slate-300 truncate">
+                        Dir {dirRef} · {shortDest}
+                      </div>
+                      <div className="mt-1 flex items-center justify-between text-[10px] font-mono text-slate-400">
+                        <span className="flex items-center gap-1">
+                          <span
+                            className="w-1.5 h-1.5 rounded-full"
+                            style={{ backgroundColor: occupancy.colorHex }}
+                          />
+                          <span style={{ color: occupancy.colorHex }}>
+                            {occupancy.occupancyPercent !== undefined
+                              ? `${occupancy.occupancyPercent}% ${occupancy.shortCode}`
+                              : occupancy.shortCode}
+                          </span>
+                        </span>
+                        <span>HDG {Math.round(bearing)}°</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Compact Floating Route Label Directly Above the 3D MTA Bus */}
                   <div
-                    className="w-3.5 h-3.5 flex items-center justify-center shrink-0"
-                    style={{ transform: `rotate(${bearing}deg)` }}
-                    title={`Bearing: ${Math.round(bearing)}° · To ${mvj.DestinationName}`}
-                  >
-                    <Navigation className="w-3 h-3 text-sky-400 fill-sky-400" />
-                  </div>
-
-                  <span>{mvj.PublishedLineName}</span>
-                  <span className="text-slate-400 font-normal">#{shortNum}</span>
-
-                  {/* Route Direction Badge */}
-                  <span
-                    className={`px-1 py-0.2 rounded text-[9px] font-semibold truncate max-w-[78px] border ${
+                    className={`absolute bottom-full mb-0.5 flex items-center gap-1 px-1.5 py-0.5 rounded border font-mono text-[10px] font-bold leading-none whitespace-nowrap shadow-md transition-transform ${
                       isSelected
-                        ? 'bg-slate-900/90 text-sky-300 border-slate-700'
-                        : dirRef === '0'
-                        ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40'
-                        : 'bg-sky-950/80 text-sky-300 border-sky-500/40'
+                        ? 'bg-sky-500 text-slate-950 border-white scale-105 shadow-sky-500/40'
+                        : 'bg-slate-950/92 text-white border-slate-700/90 group-hover:border-sky-400'
                     }`}
+                    style={{
+                      borderLeftColor: routeColor,
+                      borderLeftWidth: '3px',
+                    }}
                   >
-                    {dirRef === '0' ? '➔' : '⬅'} {shortDest}
-                  </span>
-
-                  {/* Real-time Vehicle Load / Occupancy Color-Coded Indicator */}
-                  <div
-                    className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold border transition-colors ${
-                      isSelected
-                        ? 'bg-slate-950 text-white border-white/40'
-                        : `${occupancy.tailwindBg} ${occupancy.tailwindText} ${occupancy.tailwindBorder}`
-                    }`}
-                    title={`Passenger Load: ${occupancy.label}`}
-                  >
+                    <span>{pubLineNameStr}</span>
+                    {isArticulated && (
+                      <span
+                        className={`text-[8px] font-extrabold px-0.5 rounded ${
+                          isSelected
+                            ? 'bg-slate-950/20 text-slate-950'
+                            : 'bg-amber-400/15 text-amber-300'
+                        }`}
+                      >
+                        60&apos;
+                      </span>
+                    )}
                     <span
                       className="w-1.5 h-1.5 rounded-full shrink-0"
                       style={{ backgroundColor: occupancy.colorHex }}
                     />
-                    <span>
-                      {occupancy.occupancyPercent !== undefined
-                        ? `${occupancy.occupancyPercent}%`
-                        : occupancy.shortCode}
-                    </span>
                   </div>
 
-                  {/* Pulsing telemetry beacon matching occupancy status */}
-                  <span className="relative flex h-2 w-2 shrink-0">
-                    <span
-                      className="animate-ping absolute inline-flex h-full w-full rounded-full opacity-75"
-                      style={{ backgroundColor: occupancy.colorHex }}
+                  {/* 3D MTA Bus Driving in Real-Time Street Direction */}
+                  <div
+                    className={`relative flex items-center justify-center transition-transform duration-150 ${
+                      isSelected ? 'scale-105' : 'group-hover:scale-110'
+                    }`}
+                    style={{ width: spritePx, height: spritePx }}
+                  >
+                    <img
+                      src={busSpriteUrl}
+                      alt={`3D MTA ${isArticulated ? '60ft articulated' : '40ft'} bus on route ${pubLineNameStr}`}
+                      width={spritePx}
+                      height={spritePx}
+                      draggable={false}
+                      className="w-full h-full object-contain pointer-events-none drop-shadow-[0_3px_5px_rgba(2,6,23,0.75)]"
                     />
-                    <span
-                      className="relative inline-flex rounded-full h-2 w-2"
-                      style={{ backgroundColor: occupancy.colorHex }}
-                    />
-                  </span>
+                  </div>
                 </div>
               </AdvancedMarker>
             );

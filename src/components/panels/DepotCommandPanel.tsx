@@ -18,6 +18,11 @@ import {
   SiriVehicleActivity,
 } from '../../types/transit';
 import { getRouteDirectionBreakdown } from '../../data/nycMtaCache';
+import {
+  calculateFleetWaitTimeSummary,
+  calculateVehicleEstimatedArrival,
+  VehicleEstimatedArrivalResult,
+} from '../../services/estimatedArrivalService';
 
 export type LeftSidebarTab = 'DEPOT_COMMAND' | 'ROUTE_MONITOR' | 'SCHEDULE_MATRIX';
 
@@ -62,6 +67,7 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [adherenceFilter, setAdherenceFilter] = useState<'ALL' | 'ON_TIME' | 'DELAYED'>('ALL');
   const [directionFilter, setDirectionFilter] = useState<'ALL' | '0' | '1'>('ALL');
+  const [fleetSortBy, setFleetSortBy] = useState<'WAIT_ASC' | 'ROUTE' | 'DELAY_DESC'>('WAIT_ASC');
 
   const selectedDepot = useMemo(
     () => depots.find((d) => d.id === selectedDepotId) || null,
@@ -162,14 +168,74 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
       }
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
+      const vRefStr = String(mvj.VehicleRef || '');
+      const pubLineStr = Array.isArray(mvj.PublishedLineName)
+        ? mvj.PublishedLineName[0] || ''
+        : String(mvj.PublishedLineName || '');
+      const destStr = Array.isArray(mvj.DestinationName)
+        ? mvj.DestinationName[0] || ''
+        : String(mvj.DestinationName || '');
+      const stopNameStr = Array.isArray(mvj.MonitoredCall?.StopPointName)
+        ? mvj.MonitoredCall?.StopPointName[0] || ''
+        : String(mvj.MonitoredCall?.StopPointName || '');
       return (
-        mvj.VehicleRef.toLowerCase().includes(q) ||
-        mvj.PublishedLineName.toLowerCase().includes(q) ||
-        mvj.DestinationName.toLowerCase().includes(q) ||
-        mvj.MonitoredCall.StopPointName.toLowerCase().includes(q)
+        vRefStr.toLowerCase().includes(q) ||
+        pubLineStr.toLowerCase().includes(q) ||
+        destStr.toLowerCase().includes(q) ||
+        stopNameStr.toLowerCase().includes(q)
       );
     });
   }, [activities, adherenceFilter, directionFilter, searchQuery]);
+
+  const vehicleEtaMap = useMemo(() => {
+    const map = new Map<string, VehicleEstimatedArrivalResult>();
+    const nowMs = Date.now();
+    for (const act of activities) {
+      const vRef = act.MonitoredVehicleJourney.VehicleRef;
+      map.set(
+        vRef,
+        calculateVehicleEstimatedArrival(act, routeSchedule, routeStops, nowMs)
+      );
+    }
+    return map;
+  }, [activities, routeSchedule, routeStops]);
+
+  const sortedFilteredActivities = useMemo(() => {
+    const list = [...filteredActivities];
+    if (fleetSortBy === 'WAIT_ASC') {
+      list.sort((a, b) => {
+        const etaA =
+          vehicleEtaMap.get(a.MonitoredVehicleJourney.VehicleRef)?.nextStopWaitSeconds ?? 9999;
+        const etaB =
+          vehicleEtaMap.get(b.MonitoredVehicleJourney.VehicleRef)?.nextStopWaitSeconds ?? 9999;
+        return etaA - etaB;
+      });
+    } else if (fleetSortBy === 'DELAY_DESC') {
+      list.sort((a, b) => {
+        const devA =
+          vehicleEtaMap.get(a.MonitoredVehicleJourney.VehicleRef)?.scheduleDeviationSeconds ?? 0;
+        const devB =
+          vehicleEtaMap.get(b.MonitoredVehicleJourney.VehicleRef)?.scheduleDeviationSeconds ?? 0;
+        return devB - devA;
+      });
+    } else if (fleetSortBy === 'ROUTE') {
+      list.sort((a, b) =>
+        String(a.MonitoredVehicleJourney.PublishedLineName || '').localeCompare(
+          String(b.MonitoredVehicleJourney.PublishedLineName || '')
+        )
+      );
+    }
+    return list;
+  }, [filteredActivities, fleetSortBy, vehicleEtaMap]);
+
+  const fleetWaitSummary = useMemo(() => {
+    const estimates: VehicleEstimatedArrivalResult[] = [];
+    for (const act of sortedFilteredActivities) {
+      const est = vehicleEtaMap.get(act.MonitoredVehicleJourney.VehicleRef);
+      if (est) estimates.push(est);
+    }
+    return calculateFleetWaitTimeSummary(estimates);
+  }, [sortedFilteredActivities, vehicleEtaMap]);
 
   const onTimeCount = useMemo(() => {
     return activities.filter(
@@ -766,6 +832,84 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
                 </div>
               </div>
 
+              {/* Sort By & OBA Estimated Arrival Controls */}
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[11px] text-slate-400 flex items-center gap-1">
+                  <Clock className="w-3 h-3 text-sky-400" />
+                  <span>Sort by ETA:</span>
+                </span>
+                <div className="flex items-center gap-1 bg-slate-900 p-0.5 rounded-md border border-slate-800">
+                  {(
+                    [
+                      { id: 'WAIT_ASC', label: 'Shortest Wait' },
+                      { id: 'ROUTE', label: 'Route' },
+                      { id: 'DELAY_DESC', label: 'Most Delayed' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setFleetSortBy(opt.id)}
+                      className={`px-2 py-0.5 text-[11px] font-medium rounded transition-colors whitespace-nowrap shrink-0 ${
+                        fleetSortBy === opt.id
+                          ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* OBA Schedule + Live GPS Estimated Wait Time Summary Banner */}
+              <div className="p-2.5 rounded-lg bg-gradient-to-br from-slate-900/95 via-sky-950/25 to-slate-900/95 border border-sky-500/30 space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-sky-300 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-sky-400" />
+                    <span>OBA Schedule + GPS Estimated Wait</span>
+                  </span>
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800/90 text-slate-300 border border-slate-700/70">
+                    {fleetWaitSummary.activePeriodName} · {fleetWaitSummary.obaScheduledHeadwayMinutes}m Hdwy
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-1.5 text-center">
+                  <div className="p-1.5 rounded bg-slate-950/75 border border-slate-800/90">
+                    <div className="text-[10px] text-slate-400">Next Arrival</div>
+                    <div className="text-xs font-mono font-bold text-emerald-400 tabular-nums mt-0.5">
+                      {fleetWaitSummary.fastestWaitLabel}
+                    </div>
+                  </div>
+                  <div className="p-1.5 rounded bg-slate-950/75 border border-slate-800/90">
+                    <div className="text-[10px] text-slate-400">Avg Fleet Wait</div>
+                    <div className="text-xs font-mono font-bold text-sky-300 tabular-nums mt-0.5">
+                      {fleetWaitSummary.averageWaitMinutes > 0
+                        ? `${fleetWaitSummary.averageWaitMinutes} min`
+                        : '—'}
+                    </div>
+                  </div>
+                  <div className="p-1.5 rounded bg-slate-950/75 border border-slate-800/90">
+                    <div className="text-[10px] text-slate-400">OBA Target</div>
+                    <div className="text-xs font-mono font-bold text-slate-200 tabular-nums mt-0.5">
+                      Every {fleetWaitSummary.obaScheduledHeadwayMinutes}m
+                    </div>
+                  </div>
+                </div>
+
+                {fleetWaitSummary.fastestStopName && (
+                  <div className="text-[10px] text-slate-400 truncate flex items-center justify-between pt-0.5 border-t border-slate-800/60">
+                    <span className="truncate">
+                      Closest stop:{' '}
+                      <strong className="text-slate-200">{fleetWaitSummary.fastestStopName}</strong>
+                    </span>
+                    <span className="font-mono text-emerald-400 shrink-0 ml-1.5">
+                      {fleetWaitSummary.fastestVehicleRef?.replace('MTA NYCT_', '#')}
+                    </span>
+                  </div>
+                )}
+              </div>
+
               {/* Route Direction / Way Filter & Bus Count Breakdown */}
               <div className="p-2.5 rounded-lg bg-slate-900/80 border border-slate-800 space-y-2">
                 <div className="flex items-center justify-between text-[11px]">
@@ -874,14 +1018,14 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
             </div>
 
             <div className="space-y-2">
-              {filteredActivities.length === 0 ? (
+              {sortedFilteredActivities.length === 0 ? (
                 <div className="p-6 text-center border border-slate-800/80 rounded-lg bg-slate-900/30">
                   <p className="text-xs text-slate-400">
                     No active vehicles match current filter criteria.
                   </p>
                 </div>
               ) : (
-                filteredActivities.map((act) => {
+                sortedFilteredActivities.map((act) => {
                   const mvj = act.MonitoredVehicleJourney;
                   const vRef = mvj.VehicleRef;
                   const shortNum = vRef.replace('MTA NYCT_', '');
@@ -892,6 +1036,8 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
                   const routeBreakdown = getRouteDirectionBreakdown(mvj.LineRef, activities);
                   const activeWayInfo =
                     dirRef === '0' ? routeBreakdown.way0 : routeBreakdown.way1;
+                  const eta = vehicleEtaMap.get(vRef);
+                  const isArrivingSoon = (eta?.nextStopWaitSeconds ?? 999) <= 90;
 
                   return (
                     <button
@@ -917,25 +1063,24 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
                           </span>
                         </div>
 
-                        <span
-                          className={`text-[11px] font-mono tabular-nums whitespace-nowrap shrink-0 ${
-                            adherenceStatus === 'DELAYED'
-                              ? 'text-amber-400'
-                              : adherenceStatus === 'EARLY'
-                              ? 'text-sky-300'
-                              : 'text-emerald-400'
-                          }`}
-                        >
-                          {adherenceStatus === 'DELAYED'
-                            ? 'Delayed'
-                            : adherenceStatus === 'EARLY'
-                            ? 'Early'
-                            : 'On Time'}{' '}
-                          · {(meta?.SpeedMph ?? 14.0).toFixed(1)} mph
-                        </span>
+                        {/* Prominent Estimated Wait Time Pill */}
+                        {eta && (
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-bold tabular-nums whitespace-nowrap shrink-0 border flex items-center gap-1 ${
+                              isArrivingSoon
+                                ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+                                : adherenceStatus === 'DELAYED'
+                                ? 'bg-amber-500/15 border-amber-400/50 text-amber-300'
+                                : 'bg-sky-500/15 border-sky-400/40 text-sky-300'
+                            }`}
+                          >
+                            <Clock className="w-3 h-3 shrink-0" />
+                            <span>{eta.formattedWaitLabel}</span>
+                          </span>
+                        )}
                       </div>
 
-                      {/* Route Direction & Buses in this Direction Badge Row */}
+                      {/* Route Direction & Speed / Schedule Adherence Row */}
                       <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] font-mono">
                         <span
                           className={`px-1.5 py-0.5 rounded border font-semibold ${
@@ -944,25 +1089,74 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
                               : 'bg-sky-950/60 border-sky-500/40 text-sky-300'
                           }`}
                         >
-                          {dirRef === '0' ? '➔ Way 1 (Dir 0)' : '⬅ Way 2 (Dir 1)'}
+                          {dirRef === '0' ? '➔ Way 1 (Dir 0)' : '⬅ Way 2 (Dir 1)'} ·{' '}
+                          {activeWayInfo.count}/{routeBreakdown.totalBuses} buses
                         </span>
-                        <span className="text-slate-400">
-                          <strong className="text-slate-200">{activeWayInfo.count}</strong> of{' '}
-                          {routeBreakdown.totalBuses} {mvj.PublishedLineName} buses going this way
+                        <span
+                          className={`tabular-nums whitespace-nowrap shrink-0 ${
+                            adherenceStatus === 'DELAYED'
+                              ? 'text-amber-400'
+                              : adherenceStatus === 'EARLY'
+                              ? 'text-sky-300'
+                              : 'text-emerald-400'
+                          }`}
+                        >
+                          {eta?.obaComparisonLabel || 'On OBA Schedule'} ·{' '}
+                          {(meta?.SpeedMph ?? 14.0).toFixed(1)} mph
                         </span>
                       </div>
 
-                      <div className="mt-1.5 text-xs text-slate-300 truncate">
-                        To: <span className="font-medium text-slate-100">{mvj.DestinationName}</span>
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-300">
+                        <span className="truncate">
+                          To: <span className="font-medium text-slate-100">{mvj.DestinationName}</span>
+                        </span>
+                        {eta && (
+                          <span className="text-[10px] font-mono text-slate-400 whitespace-nowrap shrink-0">
+                            Term ETA {eta.terminalArrivalClock.slice(0, 5)} ({eta.terminalRemainingMinutes}m)
+                          </span>
+                        )}
                       </div>
 
-                      <div className="mt-1.5 pt-1.5 border-t border-slate-800/70 flex items-center justify-between text-[11px] text-slate-400">
-                        <span className="truncate pr-2">
-                          Next: {mvj.MonitoredCall?.StopPointName || 'Approaching'}
-                        </span>
-                        <span className="font-mono text-sky-300 tabular-nums whitespace-nowrap shrink-0">
-                          {mvj.MonitoredCall?.Extensions?.Distances?.PresentableDistance || 'en route'}
-                        </span>
+                      {/* Next Stop Estimated Arrival Box (OBA Schedule + Vehicle GPS Position) */}
+                      <div className="mt-2 p-2 rounded-md bg-slate-950/75 border border-slate-800/90 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="text-slate-200 font-medium truncate">
+                            Next: {mvj.MonitoredCall?.StopPointName || 'Approaching'}
+                          </span>
+                          <span className="font-mono text-sky-300 tabular-nums whitespace-nowrap shrink-0">
+                            {eta ? `${eta.formattedDistance} away` : mvj.MonitoredCall?.Extensions?.Distances?.PresentableDistance || 'en route'}
+                          </span>
+                        </div>
+
+                        {eta && (
+                          <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+                            <span>
+                              Est. Arrival:{' '}
+                              <strong className="text-emerald-300">{eta.estimatedArrivalClock}</strong>
+                            </span>
+                            <span>
+                              OBA Sched: <strong className="text-slate-300">{eta.obaScheduledClock}</strong>
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Subsequent Onward Stops Wait Times */}
+                        {eta && eta.upcomingStopEstimates.length > 1 && (
+                          <div className="pt-1.5 border-t border-slate-800/70 grid grid-cols-2 gap-1.5 text-[10px] font-mono">
+                            {eta.upcomingStopEstimates.slice(1, 3).map((stopEst) => (
+                              <div
+                                key={`${vRef}-${stopEst.stopId}`}
+                                className="px-1.5 py-1 rounded bg-slate-900/90 border border-slate-800/80 flex items-center justify-between gap-1 truncate"
+                                title={`${stopEst.stopName} · ETA ${stopEst.formattedArrivalClock} (OBA ${stopEst.obaScheduledArrivalClock})`}
+                              >
+                                <span className="text-slate-300 truncate">{stopEst.stopName}</span>
+                                <span className="text-sky-300 font-bold shrink-0">
+                                  {stopEst.formattedWaitTime}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </button>
                   );
