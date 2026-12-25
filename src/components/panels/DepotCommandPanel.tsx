@@ -8,6 +8,9 @@ import {
   MapPin,
   Zap,
   Compass,
+  X,
+  ChevronDown,
+  ChevronRight,
 } from 'lucide-react';
 import {
   BoroughName,
@@ -62,8 +65,9 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
   className = '',
 }) => {
   const [boroughFilter, setBoroughFilter] = useState<'ALL' | BoroughName>('ALL');
-  const [depotSearchQuery, setDepotSearchQuery] = useState('');
-  const [routeSearchQuery, setRouteSearchQuery] = useState('');
+  const [unifiedSearch, setUnifiedSearch] = useState('');
+  const [showDepotsList, setShowDepotsList] = useState(false);
+  const [showOpsMetrics, setShowOpsMetrics] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [adherenceFilter, setAdherenceFilter] = useState<'ALL' | 'ON_TIME' | 'DELAYED'>('ALL');
   const [directionFilter, setDirectionFilter] = useState<'ALL' | '0' | '1'>('ALL');
@@ -83,8 +87,8 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
           routes.some((r) => r.depotId === d.id && r.borough === boroughFilter)
       );
     }
-    if (depotSearchQuery.trim()) {
-      const q = depotSearchQuery.toLowerCase();
+    if (unifiedSearch.trim()) {
+      const q = unifiedSearch.toLowerCase();
       list = list.filter(
         (d) =>
           d.name.toLowerCase().includes(q) ||
@@ -95,7 +99,7 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
       );
     }
     return list;
-  }, [depots, boroughFilter, depotSearchQuery]);
+  }, [depots, boroughFilter, unifiedSearch]);
 
   const queensDepotsCount = useMemo(
     () => depots.filter((d) => d.borough === 'Queens').length,
@@ -114,8 +118,8 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
       rList = rList.filter((r) => r.borough === boroughFilter);
     }
 
-    if (routeSearchQuery.trim()) {
-      const q = routeSearchQuery.trim().toLowerCase();
+    if (unifiedSearch.trim()) {
+      const q = unifiedSearch.trim().toLowerCase();
       rList = rList.filter((r) => {
         const idMatch = r.id.toLowerCase().includes(q);
         const shortNameMatch = r.shortName.toLowerCase().includes(q);
@@ -123,19 +127,24 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
         const cleanIdMatch = r.id.replace('MTA NYCT_', '').toLowerCase().includes(q);
         const longNameMatch = r.longName ? r.longName.toLowerCase().includes(q) : false;
         const descMatch = r.description ? r.description.toLowerCase().includes(q) : false;
+        const depotObj = depots.find((d) => d.id === r.depotId);
+        const depotMatch = depotObj
+          ? depotObj.name.toLowerCase().includes(q) || depotObj.code.toLowerCase().includes(q)
+          : false;
         return (
           idMatch ||
           shortNameMatch ||
           cleanShortMatch ||
           cleanIdMatch ||
           longNameMatch ||
-          descMatch
+          descMatch ||
+          depotMatch
         );
       });
     }
 
     return rList;
-  }, [routes, selectedDepotId, boroughFilter, routeSearchQuery]);
+  }, [routes, depots, selectedDepotId, boroughFilter, unifiedSearch]);
 
   const selectedRouteDirectionBreakdown = useMemo(() => {
     if (selectedRouteId === 'ALL') return null;
@@ -250,54 +259,82 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
 
   return (
     <aside
-      className={`w-full lg:w-[380px] shrink-0 h-full bg-[#0D131F]/95 border-r border-slate-800/90 flex flex-col z-30 overflow-hidden ${className}`}
+      aria-label="Explore Routes and Transit"
+      className={`w-full sm:w-[356px] h-full bg-[#0D131F]/96 backdrop-blur-xl border-r border-slate-800/90 shadow-2xl flex flex-col overflow-hidden ${className}`}
     >
-      {/* Mobile-Only Header Bar: One-Tap Switch back to Live Map */}
-      <div className="lg:hidden px-4 py-2.5 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between">
-        <span className="text-xs font-bold text-slate-200">Depots & Fleet Console</span>
-        {onSwitchToMap && (
-          <button
-            type="button"
-            onClick={onSwitchToMap}
-            className="flex items-center gap-1.5 px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs shadow-md transition-colors"
-          >
-            <Compass className="w-3.5 h-3.5" />
-            <span>Live Map ➔</span>
-          </button>
-        )}
+      {/* Clean Drawer Header */}
+      <div className="px-4 py-3 border-b border-slate-800/80 flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold text-slate-100 truncate">Explore Transit</h2>
+          <p className="text-[11px] text-slate-400 font-mono tabular-nums truncate">
+            {selectedDepot ? selectedDepot.name : `${boroughFilter === 'ALL' ? 'All NYC' : boroughFilter}`} ·{' '}
+            {filteredRoutes.length} routes · {activities.length} live
+          </p>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {(selectedDepotId !== 'ALL' || selectedRouteId !== 'ALL' || boroughFilter !== 'ALL' || selectedVehicleRef) && (
+            <button
+              type="button"
+              onClick={() => {
+                setBoroughFilter('ALL');
+                setUnifiedSearch('');
+                onSelectDepot('ALL');
+                onSelectRoute('ALL');
+                onSelectVehicle(null);
+              }}
+              className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium text-sky-400 hover:bg-slate-800/80 transition-colors cursor-pointer"
+              title="Reset all filters"
+            >
+              <RotateCcw className="w-3 h-3" />
+              <span>Reset</span>
+            </button>
+          )}
+          {onSwitchToMap && (
+            <button
+              type="button"
+              onClick={onSwitchToMap}
+              title="Close drawer"
+              aria-label="Close Explore drawer"
+              className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Sub-navigation Mode Switcher */}
-      <div className="p-4 border-b border-slate-800/80">
+      {/* 3 Crisp Commuter Tabs */}
+      <div className="px-4 pt-3 pb-2.5 border-b border-slate-800/80">
         <div className="grid grid-cols-3 gap-1 p-1 bg-slate-900/90 border border-slate-800 rounded-lg">
           <button
             type="button"
             onClick={() => onChangeTab('DEPOT_COMMAND')}
-            className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'DEPOT_COMMAND'
-                ? 'bg-sky-500 text-slate-950 font-semibold shadow-xs'
+                ? 'bg-sky-500 text-slate-950 font-semibold'
                 : 'text-slate-400 hover:text-slate-100'
             }`}
           >
-            Depots ({depots.length})
+            Routes ({filteredRoutes.length})
           </button>
           <button
             type="button"
             onClick={() => onChangeTab('ROUTE_MONITOR')}
-            className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'ROUTE_MONITOR'
-                ? 'bg-sky-500 text-slate-950 font-semibold shadow-xs'
+                ? 'bg-sky-500 text-slate-950 font-semibold'
                 : 'text-slate-400 hover:text-slate-100'
             }`}
           >
-            Fleet ({activities.length})
+            Live ETAs ({activities.length})
           </button>
           <button
             type="button"
             onClick={() => onChangeTab('SCHEDULE_MATRIX')}
-            className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+            className={`px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'SCHEDULE_MATRIX'
-                ? 'bg-sky-500 text-slate-950 font-semibold shadow-xs'
+                ? 'bg-sky-500 text-slate-950 font-semibold'
                 : 'text-slate-400 hover:text-slate-100'
             }`}
           >
@@ -305,400 +342,245 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
           </button>
         </div>
 
-        {/* Active Scope Summary Strip */}
-        <div className="mt-3 flex items-center justify-between text-xs text-slate-400">
-          <div className="truncate">
-            <span className="text-slate-200 font-medium">
-              {selectedDepot ? selectedDepot.name : `${boroughFilter === 'ALL' ? 'All NYC' : boroughFilter} Depots`}
-            </span>
-            <span aria-hidden="true" className="mx-1.5 text-slate-600">
-              ·
-            </span>
-            <span className="font-mono text-sky-400 tabular-nums">
-              {selectedRouteId === 'ALL'
-                ? `${filteredRoutes.length} corridors`
-                : selectedRouteId.replace('MTA NYCT_', '')}
-            </span>
-          </div>
-          {(selectedDepotId !== 'ALL' || selectedRouteId !== 'ALL' || boroughFilter !== 'ALL' || selectedVehicleRef) && (
-            <button
-              type="button"
-              onClick={() => {
-                setBoroughFilter('ALL');
-                onSelectDepot('ALL');
-                onSelectRoute('ALL');
-                onSelectVehicle(null);
-              }}
-              className="flex items-center gap-1 text-[11px] font-medium text-sky-400 hover:text-sky-300 transition-colors whitespace-nowrap shrink-0"
-            >
-              <RotateCcw className="w-3 h-3" />
-              <span>Reset</span>
-            </button>
-          )}
-        </div>
-      </div>
+        {/* Collapsible Operations Summary (Hidden by default to reduce noise) */}
+        <button
+          type="button"
+          onClick={() => setShowOpsMetrics((v) => !v)}
+          className="mt-2.5 w-full flex items-center justify-between text-[11px] text-slate-400 hover:text-slate-200 transition-colors cursor-pointer"
+        >
+          <span className="font-mono tabular-nums">
+            On-Time: <strong className="text-emerald-400">{otpPercent}%</strong> · {filteredDepotsByBorough.length} depots
+          </span>
+          <span className="flex items-center gap-0.5 text-slate-500">
+            <span>{showOpsMetrics ? 'Hide stats' : 'Ops stats'}</span>
+            {showOpsMetrics ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+          </span>
+        </button>
 
-      {/* KPI Summary Row */}
-      <div className="grid grid-cols-3 divide-x divide-slate-800/80 border-b border-slate-800/80 bg-slate-950/40">
-        <div className="px-3.5 py-2.5">
-          <div className="text-[11px] text-slate-400">Active Fleet</div>
-          <div className="mt-0.5 text-base font-semibold font-mono text-slate-100 tabular-nums">
-            {activities.length}
+        {showOpsMetrics && (
+          <div className="mt-2 grid grid-cols-3 divide-x divide-slate-800/80 border border-slate-800/80 rounded-lg bg-slate-950/60">
+            <div className="px-2.5 py-2">
+              <div className="text-[10px] text-slate-400">Active Fleet</div>
+              <div className="text-sm font-semibold font-mono text-slate-100 tabular-nums">
+                {activities.length}
+              </div>
+            </div>
+            <div className="px-2.5 py-2">
+              <div className="text-[10px] text-slate-400">Schedule OTP</div>
+              <div className="text-sm font-semibold font-mono text-emerald-400 tabular-nums">
+                {otpPercent}%
+              </div>
+            </div>
+            <div className="px-2.5 py-2">
+              <div className="text-[10px] text-slate-400">Depots / Lines</div>
+              <div className="text-sm font-semibold font-mono text-sky-400 tabular-nums">
+                {filteredDepotsByBorough.length}/{filteredRoutes.length}
+              </div>
+            </div>
           </div>
-        </div>
-        <div className="px-3.5 py-2.5">
-          <div className="text-[11px] text-slate-400">Schedule OTP</div>
-          <div className="mt-0.5 text-base font-semibold font-mono text-emerald-400 tabular-nums">
-            {otpPercent}%
-          </div>
-        </div>
-        <div className="px-3.5 py-2.5">
-          <div className="text-[11px] text-slate-400">Depots / Routes</div>
-          <div className="mt-0.5 text-base font-semibold font-mono text-sky-400 tabular-nums">
-            {filteredDepotsByBorough.length}/{filteredRoutes.length}
-          </div>
-        </div>
+        )}
       </div>
 
       {/* Main Scrollable Content */}
       <div className="flex-1 overflow-y-auto divide-y divide-slate-800/70">
-        {/* TAB 1: DEPOT COMMAND CENTER */}
+        {/* TAB 1: COMMUTER-FIRST ROUTES & COLLAPSIBLE DEPOTS */}
         {activeTab === 'DEPOT_COMMAND' && (
           <div className="p-4 space-y-4">
-            {/* Dedicated Borough Jurisdiction Filter (Queens & Brooklyn Quick Switch) */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-sky-400" />
-                  <span>Borough Division</span>
-                </span>
-                <span className="text-[11px] font-mono text-slate-400 tabular-nums">
-                  {filteredDepotsByBorough.length} depots
-                </span>
-              </div>
-
-              <div className="flex flex-wrap gap-1 p-1 bg-slate-900 border border-slate-800 rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => setBoroughFilter('ALL')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    boroughFilter === 'ALL'
-                      ? 'bg-sky-500 text-slate-950 font-semibold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  All NYC
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBoroughFilter('Queens')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    boroughFilter === 'Queens'
-                      ? 'bg-sky-500 text-slate-950 font-semibold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Queens ({queensDepotsCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBoroughFilter('Brooklyn')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    boroughFilter === 'Brooklyn'
-                      ? 'bg-sky-500 text-slate-950 font-semibold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Brooklyn ({brooklynDepotsCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBoroughFilter('Manhattan')}
-                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                    boroughFilter === 'Manhattan'
-                      ? 'bg-sky-500 text-slate-950 font-semibold'
-                      : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                >
-                  Manhattan
-                </button>
-              </div>
-
-              <div className="relative mt-2">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500" />
+            {/* Single Unified Search & Borough Filter */}
+            <div className="space-y-2.5">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Search Queens & Brooklyn depots, routes..."
-                  value={depotSearchQuery}
-                  onChange={(e) => setDepotSearchQuery(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-md pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-hidden focus:border-sky-500"
+                  placeholder="Search route, street, or depot (e.g. B62, Q67)..."
+                  value={unifiedSearch}
+                  onChange={(e) => setUnifiedSearch(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg pl-8 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-hidden focus:border-sky-500"
                 />
-                {depotSearchQuery && (
+                {unifiedSearch && (
                   <button
                     type="button"
-                    onClick={() => setDepotSearchQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 text-xs px-1"
+                    onClick={() => setUnifiedSearch('')}
+                    aria-label="Clear search"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 cursor-pointer"
                   >
-                    ×
+                    <X className="w-3.5 h-3.5" />
                   </button>
                 )}
               </div>
-            </div>
 
-            {/* List of Depots */}
-            <div className="space-y-2">
-              <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Select Facility ({filteredDepotsByBorough.length} Available)</span>
-                {(selectedDepotId !== 'ALL' || depotSearchQuery) && (
+              <div className="grid grid-cols-4 gap-1 p-1 bg-slate-900 border border-slate-800 rounded-lg">
+                {(['ALL', 'Queens', 'Brooklyn', 'Manhattan'] as const).map((b) => (
+                  <button
+                    key={b}
+                    type="button"
+                    onClick={() => setBoroughFilter(b)}
+                    className={`px-1.5 py-1 text-[11px] font-medium rounded-md transition-colors whitespace-nowrap truncate cursor-pointer ${
+                      boroughFilter === b
+                        ? 'bg-sky-500 text-slate-950 font-semibold'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {b === 'ALL' ? 'All NYC' : b}
+                  </button>
+                ))}
+              </div>
+
+              {selectedDepot && (
+                <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs">
+                  <span className="text-amber-200 truncate">
+                    Depot: <strong>{selectedDepot.name}</strong>
+                  </span>
                   <button
                     type="button"
                     onClick={() => {
                       onSelectDepot('ALL');
-                      setDepotSearchQuery('');
+                      onSelectRoute('ALL');
                     }}
-                    className="text-sky-400 hover:text-sky-300 text-xs font-medium"
+                    className="text-[11px] text-amber-300 hover:text-white font-medium ml-2 shrink-0 cursor-pointer"
                   >
-                    View All
+                    Clear
                   </button>
-                )}
-              </div>
-
-              {filteredDepotsByBorough.length === 0 && (
-                <div className="p-4 text-center rounded-lg bg-slate-900/40 border border-slate-800 text-xs text-slate-400">
-                  No MTA bus depots found matching "{depotSearchQuery}".
                 </div>
               )}
-
-              {filteredDepotsByBorough.map((depot) => {
-                const isSelected = selectedDepotId === depot.id;
-                return (
-                  <div
-                    key={depot.id}
-                    className={`w-full text-left p-3 rounded-lg border transition-all ${
-                      isSelected
-                        ? 'bg-sky-950/45 border-sky-400 shadow-md shadow-sky-950/50 ring-1 ring-sky-400/30'
-                        : 'bg-slate-900/50 border-slate-800/90 hover:border-slate-700 hover:bg-slate-900/80'
-                    }`}
-                  >
-                    <div
-                      onClick={() => onSelectDepot(isSelected ? 'ALL' : depot.id)}
-                      className="cursor-pointer"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-semibold text-slate-100 truncate flex items-center gap-1.5">
-                          <span
-                            className={`w-2 h-2 rounded-full ${
-                              isSelected ? 'bg-sky-400 animate-pulse' : 'bg-slate-500'
-                            }`}
-                          />
-                          {depot.name}
-                        </span>
-                        <span className="font-mono text-xs px-1.5 py-0.5 rounded bg-slate-800 text-sky-400 tabular-nums shrink-0 font-semibold border border-slate-700/60">
-                          {depot.code} · {depot.borough}
-                        </span>
-                      </div>
-
-                      <div className="mt-1 text-xs text-slate-400 truncate">{depot.address}</div>
-
-                      <div className="mt-2.5 pt-2 border-t border-slate-800/70 flex items-center justify-between text-xs text-slate-300 font-mono tabular-nums">
-                        <span>
-                          Active: {depot.activeVehiclesCount}/{depot.scheduledVehiclesCount}
-                        </span>
-                        <span aria-hidden="true" className="text-slate-600">
-                          ·
-                        </span>
-                        <span className="text-emerald-400">OTP {depot.onTimePerformancePct}%</span>
-                        <span aria-hidden="true" className="text-slate-600">
-                          ·
-                        </span>
-                        <span className="flex items-center gap-1 text-amber-300">
-                          <Zap className="w-3 h-3 text-amber-400 shrink-0" />
-                          {depot.electricChargingBays} Bays
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Assigned Route Quick-Launch Chips */}
-                    <div className="mt-2.5 pt-2 border-t border-slate-800/60 flex flex-wrap items-center gap-1.5">
-                      <span className="text-[10px] text-slate-500 uppercase tracking-wider font-mono">
-                        Routes:
-                      </span>
-                      {depot.assignedRouteIds.map((rId) => {
-                        const cleanName = rId.replace('MTA NYCT_', '');
-                        const isRouteSelected = selectedRouteId === rId;
-                        return (
-                          <button
-                            key={rId}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectDepot(depot.id);
-                              onSelectRoute(isRouteSelected ? 'ALL' : rId);
-                            }}
-                            className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold transition-colors border ${
-                              isRouteSelected
-                                ? 'bg-sky-400 text-slate-950 border-white shadow-xs'
-                                : 'bg-slate-800 text-slate-200 border-slate-700 hover:border-sky-400 hover:text-sky-300'
-                            }`}
-                          >
-                            {cleanName}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
             </div>
 
-            {/* Routes Assigned to Current Selection */}
-            <div className="pt-3 border-t border-slate-800/80">
-              <div className="flex items-center justify-between mb-2">
-                <div>
-                  <span className="text-xs font-semibold text-slate-200">
-                    {selectedDepot ? `${selectedDepot.name} Routes` : 'All Active Corridors'} ({filteredRoutes.length})
-                  </span>
-                  {selectedDepot && (
-                    <div className="text-[11px] text-sky-400 font-mono">
-                      Filtered by {selectedDepot.code} · {selectedDepot.borough}
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  {routeSearchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setRouteSearchQuery('')}
-                      className="text-[11px] text-amber-400 hover:text-amber-300 font-medium"
-                    >
-                      Clear Search
-                    </button>
-                  )}
-                  {selectedDepotId !== 'ALL' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectDepot('ALL');
-                        onSelectRoute('ALL');
-                      }}
-                      className="text-[11px] text-slate-400 hover:text-slate-200"
-                      title="Clear depot filter to show all corridors"
-                    >
-                      Show All Depots
-                    </button>
-                  )}
-                  {selectedRouteId !== 'ALL' && (
-                    <button
-                      type="button"
-                      onClick={() => onSelectRoute('ALL')}
-                      className="text-xs text-sky-400 hover:text-sky-300 font-medium"
-                    >
-                      All Depot Routes
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {/* Route Search Filter Input */}
-              <div className="relative mb-2.5">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="Filter routes by ID or name (e.g. B38, Q58, SBS)..."
-                  value={routeSearchQuery}
-                  onChange={(e) => setRouteSearchQuery(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-md pl-8 pr-7 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500 transition-colors"
-                />
-                {routeSearchQuery && (
+            {/* Routes List First (Primary Commuter Focus) */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-xs text-slate-400">
+                <span className="font-medium text-slate-200">
+                  Bus Routes ({filteredRoutes.length})
+                </span>
+                {selectedRouteId !== 'ALL' && (
                   <button
                     type="button"
-                    onClick={() => setRouteSearchQuery('')}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-200 text-xs px-1"
-                    title="Clear route search"
+                    onClick={() => onSelectRoute('ALL')}
+                    className="text-[11px] text-sky-400 hover:text-sky-300 font-medium cursor-pointer"
                   >
-                    ×
+                    Show All
                   </button>
                 )}
               </div>
 
               {filteredRoutes.length === 0 ? (
                 <div className="p-4 text-center rounded-lg bg-slate-900/40 border border-slate-800 text-xs text-slate-400 space-y-1.5">
-                  <div>No transit routes found matching &quot;{routeSearchQuery}&quot;.</div>
+                  <div>No routes found matching &quot;{unifiedSearch}&quot;.</div>
                   <button
                     type="button"
-                    onClick={() => setRouteSearchQuery('')}
-                    className="text-sky-400 hover:underline text-[11px] font-medium"
+                    onClick={() => setUnifiedSearch('')}
+                    className="text-sky-400 hover:underline text-[11px] font-medium cursor-pointer"
                   >
-                    Clear route filter
+                    Clear search
                   </button>
                 </div>
               ) : (
                 <div className="space-y-1.5">
-                {filteredRoutes.map((route) => {
-                  const isRouteSelected = selectedRouteId === route.id;
-                  const dirBreakdown = getRouteDirectionBreakdown(route.id, activities);
+                  {filteredRoutes.map((route) => {
+                    const isRouteSelected = selectedRouteId === route.id;
+                    const dirBreakdown = getRouteDirectionBreakdown(route.id, activities);
 
-                  return (
-                    <button
-                      key={route.id}
-                      type="button"
-                      onClick={() => onSelectRoute(isRouteSelected ? 'ALL' : route.id)}
-                      className={`w-full text-left px-3 py-2 rounded-lg border transition-colors ${
-                        isRouteSelected
-                          ? 'bg-sky-950/45 border-sky-400'
-                          : 'bg-slate-900/40 border-slate-800/80 hover:border-slate-700'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span
-                            style={{ color: `#${route.color}` }}
-                            className="font-mono text-xs font-bold whitespace-nowrap shrink-0"
-                          >
-                            {route.shortName}
+                    return (
+                      <button
+                        key={route.id}
+                        type="button"
+                        onClick={() => onSelectRoute(isRouteSelected ? 'ALL' : route.id)}
+                        className={`w-full text-left px-3 py-2.5 rounded-lg border transition-colors cursor-pointer ${
+                          isRouteSelected
+                            ? 'bg-sky-500/12 border-sky-400'
+                            : 'bg-slate-900/45 border-slate-800/80 hover:border-slate-700 hover:bg-slate-900/80'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              style={{ backgroundColor: `#${route.color}` }}
+                              className="px-1.5 py-0.5 rounded font-mono text-[11px] font-bold text-white whitespace-nowrap shrink-0"
+                            >
+                              {route.shortName}
+                            </span>
+                            <span className="text-xs font-medium text-slate-100 truncate">
+                              {route.longName}
+                            </span>
+                          </div>
+                          <span className="font-mono text-[11px] text-slate-400 tabular-nums whitespace-nowrap shrink-0">
+                            {dirBreakdown.totalBuses} live
                           </span>
-                          <span aria-hidden="true" className="text-slate-600">
+                        </div>
+
+                        <div className="mt-1.5 flex items-center gap-2 text-[11px] text-slate-400 truncate">
+                          <span className="truncate">
+                            {dirBreakdown.way0.shortDestination} ({dirBreakdown.way0.count})
+                          </span>
+                          <span aria-hidden="true" className="text-slate-600 shrink-0">
                             ·
                           </span>
-                          <span className="text-xs font-medium text-slate-200 truncate">
-                            {route.longName}
+                          <span className="truncate">
+                            {dirBreakdown.way1.shortDestination} ({dirBreakdown.way1.count})
                           </span>
                         </div>
-                        <span className="font-mono text-[11px] font-semibold text-sky-300 tabular-nums whitespace-nowrap shrink-0">
-                          {dirBreakdown.totalBuses} buses
-                        </span>
-                      </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
-                      {/* Per-Direction Bus Count Breakdown for Each Way */}
-                      <div className="mt-1.5 pt-1.5 border-t border-slate-800/60 grid grid-cols-2 gap-1.5 text-[10px] font-mono">
-                        <div
-                          className="px-2 py-0.5 rounded bg-emerald-950/50 border border-emerald-500/30 text-emerald-300 flex items-center justify-between gap-1 truncate"
-                          title={`Way 1 (Dir 0): ${dirBreakdown.way0.originStopName} → ${dirBreakdown.way0.destinationStopName}`}
-                        >
-                          <span className="truncate">
-                            ➔ {dirBreakdown.way0.shortDestination}
+            {/* Collapsible Bus Depots Browser (Operations / Depot Filter) */}
+            <div className="pt-3 border-t border-slate-800/80">
+              <button
+                type="button"
+                onClick={() => setShowDepotsList((v) => !v)}
+                aria-expanded={showDepotsList}
+                className="w-full flex items-center justify-between py-1 text-xs font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Filter by Bus Depot ({filteredDepotsByBorough.length})</span>
+                </span>
+                {showDepotsList ? (
+                  <ChevronDown className="w-4 h-4 text-sky-400" />
+                ) : (
+                  <ChevronRight className="w-4 h-4 text-slate-500" />
+                )}
+              </button>
+
+              {showDepotsList && (
+                <div className="mt-2.5 space-y-2">
+                  {filteredDepotsByBorough.map((depot) => {
+                    const isSelected = selectedDepotId === depot.id;
+                    return (
+                      <div
+                        key={depot.id}
+                        onClick={() => onSelectDepot(isSelected ? 'ALL' : depot.id)}
+                        className={`w-full text-left p-2.5 rounded-lg border transition-colors cursor-pointer ${
+                          isSelected
+                            ? 'bg-sky-950/45 border-sky-400'
+                            : 'bg-slate-900/45 border-slate-800/90 hover:border-slate-700'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-slate-100 truncate">
+                            {depot.name}
                           </span>
-                          <span className="font-extrabold shrink-0">
-                            {dirBreakdown.way0.count}
+                          <span className="font-mono text-[11px] text-slate-400 shrink-0">
+                            {depot.code} · {depot.borough}
                           </span>
                         </div>
-                        <div
-                          className="px-2 py-0.5 rounded bg-sky-950/50 border border-sky-500/30 text-sky-300 flex items-center justify-between gap-1 truncate"
-                          title={`Way 2 (Dir 1): ${dirBreakdown.way1.originStopName} → ${dirBreakdown.way1.destinationStopName}`}
-                        >
-                          <span className="truncate">
-                            ⬅ {dirBreakdown.way1.shortDestination}
+                        <div className="mt-1 flex items-center justify-between text-[11px] text-slate-400 font-mono tabular-nums">
+                          <span>
+                            {depot.assignedRouteIds.length} routes · OTP{' '}
+                            <span className="text-emerald-400">{depot.onTimePerformancePct}%</span>
                           </span>
-                          <span className="font-extrabold shrink-0">
-                            {dirBreakdown.way1.count}
+                          <span className="flex items-center gap-0.5 text-amber-300">
+                            <Zap className="w-3 h-3" />
+                            {depot.electricChargingBays}
                           </span>
                         </div>
                       </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
         )}

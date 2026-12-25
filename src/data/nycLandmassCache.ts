@@ -1,4 +1,4 @@
-import { LatLngPoint } from '../types/transit';
+import type { LatLngPoint } from '../types/transit.ts';
 
 export interface BoroughLandmass {
   id: string;

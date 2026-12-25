@@ -34,6 +34,8 @@ interface GpsNearbyRoutesCardProps {
   onSetRadius: (radius: number) => void;
   onToggleFilterMap: (enabled: boolean) => void;
   onRecenterGps: () => void;
+  popoverMode?: boolean;
+  onClose?: () => void;
   className?: string;
 }
 
@@ -55,13 +57,88 @@ export const GpsNearbyRoutesCard: React.FC<GpsNearbyRoutesCardProps> = ({
   onSetRadius,
   onToggleFilterMap,
   onRecenterGps,
+  popoverMode = false,
+  onClose,
   className = '',
 }) => {
-  const [isExpanded, setIsExpanded] = useState<boolean>(false);
+  const [isExpanded, setIsExpanded] = useState<boolean>(popoverMode);
   const [showPresetsMenu, setShowPresetsMenu] = useState<boolean>(false);
 
-  // If GPS is not active, render the sleek compact "Locate Me" button with quick presets
+  // If GPS is not active
   if (!isGpsActive || !userLocation) {
+    if (popoverMode) {
+      return (
+        <div
+          className={`pointer-events-auto w-[calc(100vw-1.5rem)] sm:w-88 bg-[#0B0F17]/98 backdrop-blur-xl border border-slate-800 rounded-xl shadow-2xl overflow-hidden text-xs ${className}`}
+        >
+          <div className="px-3.5 py-3 border-b border-slate-800 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <LocateFixed className="w-4 h-4 text-sky-400" />
+              <span className="font-semibold text-slate-100">Nearby Bus Routes</span>
+            </div>
+            {onClose && (
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1 text-slate-400 hover:text-white rounded-md hover:bg-slate-800 cursor-pointer"
+                aria-label="Close GPS popover"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+
+          <div className="p-3 space-y-3">
+            <button
+              type="button"
+              onClick={onRequestGps}
+              disabled={isLocating}
+              className="w-full py-2 px-3 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+            >
+              {isLocating ? (
+                <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <LocateFixed className="w-3.5 h-3.5" />
+              )}
+              <span>{isLocating ? 'Locating you...' : 'Use My Current Location'}</span>
+            </button>
+
+            {gpsError && (
+              <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-rose-950/60 border border-rose-800/70 text-rose-300 text-[11px]">
+                <AlertCircle className="w-3.5 h-3.5 shrink-0 text-rose-400" />
+                <span>{gpsError}</span>
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-slate-800/80">
+              <div className="text-[11px] font-medium text-slate-400 mb-1.5">
+                Or jump to an NYC transit hub
+              </div>
+              <div className="space-y-1 max-h-52 overflow-y-auto">
+                {presets.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectPreset(p);
+                      setIsExpanded(true);
+                    }}
+                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-slate-800/80 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium text-slate-100 truncate">{p.name}</div>
+                      <div className="text-[11px] text-slate-400 truncate">{p.description}</div>
+                    </div>
+                    <span className="text-[10px] text-slate-500 shrink-0">{p.borough}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className={`pointer-events-auto flex items-center gap-1.5 ${className}`}>
         <button
@@ -140,79 +217,91 @@ export const GpsNearbyRoutesCard: React.FC<GpsNearbyRoutesCardProps> = ({
   // Active GPS State
   return (
     <div className={`pointer-events-auto flex flex-col ${className}`}>
-      {/* Minimized Pill Bar (Unobtrusive) */}
-      <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950/95 backdrop-blur-md border border-sky-500/60 shadow-2xl text-xs">
-        <button
-          type="button"
-          onClick={onRecenterGps}
-          title="Re-center map on GPS coordinates"
-          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 font-semibold cursor-pointer transition-colors"
-        >
-          <span className="relative flex h-2.5 w-2.5 shrink-0">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-sky-400" />
-          </span>
-          <span className="font-mono">{userLocation.name || 'GPS Active'}</span>
-        </button>
+      {/* Minimized Pill Bar (Hidden in popoverMode) */}
+      {!popoverMode && (
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950/95 backdrop-blur-md border border-sky-500/60 shadow-2xl text-xs">
+          <button
+            type="button"
+            onClick={onRecenterGps}
+            title="Re-center map on GPS coordinates"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 font-semibold cursor-pointer transition-colors"
+          >
+            <span className="relative flex h-2.5 w-2.5 shrink-0">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-sky-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-sky-400" />
+            </span>
+            <span className="font-mono">{userLocation.name || 'GPS Active'}</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => setIsExpanded((v) => !v)}
-          className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 cursor-pointer font-medium transition-colors"
-        >
-          <Bus className="w-3.5 h-3.5 text-emerald-400" />
-          <span>
-            {nearbyRoutes.length} Route{nearbyRoutes.length === 1 ? '' : 's'}
-          </span>
-          {isExpanded ? (
-            <ChevronUp className="w-3 h-3 text-slate-400" />
-          ) : (
-            <ChevronDown className="w-3 h-3 text-slate-400" />
-          )}
-        </button>
+          <button
+            type="button"
+            onClick={() => setIsExpanded((v) => !v)}
+            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 cursor-pointer font-medium transition-colors"
+          >
+            <Bus className="w-3.5 h-3.5 text-emerald-400" />
+            <span>
+              {nearbyRoutes.length} Route{nearbyRoutes.length === 1 ? '' : 's'}
+            </span>
+            {isExpanded ? (
+              <ChevronUp className="w-3 h-3 text-slate-400" />
+            ) : (
+              <ChevronDown className="w-3 h-3 text-slate-400" />
+            )}
+          </button>
 
-        <button
-          type="button"
-          onClick={onClearGps}
-          title="Close GPS route tracking"
-          className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-900 rounded-lg transition-colors cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={onClearGps}
+            title="Close GPS route tracking"
+            className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-slate-900 rounded-lg transition-colors cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* Expanded Details Card */}
-      {isExpanded && (
-        <div className="mt-2 w-80 sm:w-96 max-h-[75vh] flex flex-col bg-[#0A0E17]/98 backdrop-blur-xl border border-sky-500/40 rounded-2xl shadow-2xl overflow-hidden z-40 animate-in fade-in zoom-in-95 duration-150">
+      {(popoverMode || isExpanded) && (
+        <div className={`${popoverMode ? '' : 'mt-2'} w-[calc(100vw-1.5rem)] sm:w-96 max-h-[75vh] flex flex-col bg-[#0A0E17]/98 backdrop-blur-xl border border-slate-800 rounded-xl shadow-2xl overflow-hidden z-40 animate-in fade-in zoom-in-95 duration-150`}>
           {/* Card Header */}
-          <div className="p-3.5 border-b border-slate-800 bg-slate-900/40 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-sky-500/20 text-sky-400">
-                <LocateFixed className="w-4 h-4 animate-pulse" />
+          <div className="p-3.5 border-b border-slate-800 bg-slate-900/40 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="p-1.5 rounded-lg bg-sky-500/15 text-sky-400 shrink-0">
+                <LocateFixed className="w-4 h-4" />
               </div>
-              <div>
-                <h3 className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <span>GPS Transit Beacon</span>
+              <div className="min-w-0">
+                <h3 className="text-xs font-bold text-white flex items-center gap-1.5 truncate">
+                  <span className="truncate">{userLocation.name || 'GPS Active'}</span>
                   {userLocation.isSimulated && (
-                    <span className="text-[10px] font-mono px-1.5 py-0.2 bg-amber-950/80 text-amber-400 border border-amber-800/80 rounded font-normal">
+                    <span className="text-[10px] font-mono px-1.5 py-0.2 bg-amber-950/80 text-amber-400 border border-amber-800/80 rounded font-normal shrink-0">
                       Simulated
                     </span>
                   )}
                 </h3>
                 <p className="text-[11px] text-slate-400 font-mono truncate">
-                  {userLocation.lat.toFixed(4)}°, {userLocation.lng.toFixed(4)}°
-                  {userLocation.accuracy && ` (±${Math.round(userLocation.accuracy)}m)`}
+                  {nearbyRoutes.length} nearby route{nearbyRoutes.length === 1 ? '' : 's'}
                 </p>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setIsExpanded(false)}
-              className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={onClearGps}
+                className="px-2 py-1 text-[11px] text-slate-400 hover:text-rose-300 rounded hover:bg-slate-800 cursor-pointer"
+                title="Clear GPS location"
+              >
+                Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => (onClose ? onClose() : setIsExpanded(false))}
+                className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 cursor-pointer"
+                aria-label="Close GPS card"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           {/* Nearest Depot Insight */}

@@ -12,6 +12,7 @@ import {
   Sparkles,
   History,
   ArrowRightLeft,
+  X,
 } from 'lucide-react';
 import { ObaRoute, SiriVehicleActivity } from '../../types/transit';
 import { ROUTE_CATALOG } from '../../data/nycMtaCache';
@@ -28,6 +29,8 @@ interface RouteSpeedAnalyticsPanelProps {
   onSelectRoute: (routeId: string) => void;
   selectedDepotId?: string;
   onSelectDepot?: (depotId: string) => void;
+  defaultExpanded?: boolean;
+  onClose?: () => void;
   className?: string;
 }
 
@@ -38,10 +41,16 @@ export const RouteSpeedAnalyticsPanel: React.FC<RouteSpeedAnalyticsPanelProps> =
   onSelectRoute,
   selectedDepotId,
   onSelectDepot,
+  defaultExpanded,
+  onClose,
   className = '',
 }) => {
   const [isExpanded, setIsExpanded] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+    defaultExpanded !== undefined
+      ? defaultExpanded
+      : typeof window !== 'undefined'
+      ? window.innerWidth >= 1024
+      : false
   );
   const [compareHistorical, setCompareHistorical] = useState(true);
   const [activeSpeedTab, setActiveSpeedTab] = useState<'OVERVIEW' | 'TIMELINE' | 'BUSES'>('OVERVIEW');
@@ -782,12 +791,12 @@ export const RouteSpeedAnalyticsPanel: React.FC<RouteSpeedAnalyticsPanelProps> =
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
-            onClick={() => setIsExpanded(false)}
-            className="p-1 text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 rounded transition-colors"
-            title="Minimize Speed Analytics"
-            aria-label="Minimize Speed Analytics Panel"
+            onClick={() => (onClose ? onClose() : setIsExpanded(false))}
+            className="p-1 text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 rounded transition-colors cursor-pointer"
+            title={onClose ? 'Close Speed Analytics' : 'Minimize Speed Analytics'}
+            aria-label={onClose ? 'Close Speed Analytics Panel' : 'Minimize Speed Analytics Panel'}
           >
-            <ChevronDown className="w-3.5 h-3.5" />
+            {onClose ? <X className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>

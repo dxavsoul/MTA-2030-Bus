@@ -19,6 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import {
+  LatLngPoint,
   MtaDepot,
   ObaStop,
   SiriMonitoredJourneyTraceResponse,
@@ -57,6 +58,9 @@ interface GoogleMapsWebGLCanvasProps {
   gpsCenterTrigger?: number;
   cameraResetTrigger?: number;
   routeShapeFilter?: string;
+  mapTypeId?: 'roadmap' | 'satellite' | 'hybrid';
+  mapColorScheme?: 'DARK' | 'LIGHT';
+  directionFilter?: 'ALL' | '0' | '1';
   onSelectVehicle: (vehicleRef: string | null) => void;
   onSelectDepot?: (depotId: string) => void;
   onSelectRoute?: (routeId: string) => void;
@@ -200,7 +204,12 @@ const MapRouteAndOverlayController: React.FC<{
 
     if (selectedDef && selectedDef.shapePoints.length > 0 && (routeChanged || resetChanged)) {
       const bounds = new google.maps.LatLngBounds();
-      selectedDef.shapePoints.forEach((pt) => bounds.extend(pt));
+      if (selectedDef.directionalShapePoints) {
+        selectedDef.directionalShapePoints['0'].forEach((pt) => bounds.extend(pt));
+        selectedDef.directionalShapePoints['1'].forEach((pt) => bounds.extend(pt));
+      } else {
+        selectedDef.shapePoints.forEach((pt) => bounds.extend(pt));
+      }
       map.fitBounds(bounds, { top: 70, bottom: 90, left: 70, right: 70 });
     } else if (
       selectedDepot &&
@@ -211,7 +220,12 @@ const MapRouteAndOverlayController: React.FC<{
       bounds.extend(selectedDepot.location);
       const depotRoutes = ROUTE_CATALOG.filter((r) => r.route.depotId === selectedDepot.id);
       depotRoutes.forEach((def) => {
-        def.shapePoints.forEach((pt) => bounds.extend(pt));
+        if (def.directionalShapePoints) {
+          def.directionalShapePoints['0'].forEach((pt) => bounds.extend(pt));
+          def.directionalShapePoints['1'].forEach((pt) => bounds.extend(pt));
+        } else {
+          def.shapePoints.forEach((pt) => bounds.extend(pt));
+        }
       });
       map.fitBounds(bounds, { top: 70, bottom: 90, left: 70, right: 70 });
     } else if (!selectedDepot && selectedRouteId === 'ALL' && resetChanged) {
@@ -229,18 +243,28 @@ const MapRouteAndOverlayController: React.FC<{
     );
     if (!selectedDef || selectedDef.shapePoints.length === 0) return;
 
+    const activePath =
+      directionFilter === '1'
+        ? selectedDef.directionalShapePoints?.['1'] || [...selectedDef.shapePoints].reverse()
+        : selectedDef.directionalShapePoints?.['0'] || selectedDef.shapePoints;
+
     if (routeFocusRequest.mode === 'ORIGIN') {
-      map.panTo(selectedDef.shapePoints[0]);
+      map.panTo(activePath[0]);
       map.setZoom(16);
     } else if (routeFocusRequest.mode === 'TERMINUS') {
-      map.panTo(selectedDef.shapePoints[selectedDef.shapePoints.length - 1]);
+      map.panTo(activePath[activePath.length - 1]);
       map.setZoom(16);
     } else if (routeFocusRequest.mode === 'FULL') {
       const bounds = new google.maps.LatLngBounds();
-      selectedDef.shapePoints.forEach((pt) => bounds.extend(pt));
+      if (selectedDef.directionalShapePoints && directionFilter === 'ALL') {
+        selectedDef.directionalShapePoints['0'].forEach((pt) => bounds.extend(pt));
+        selectedDef.directionalShapePoints['1'].forEach((pt) => bounds.extend(pt));
+      } else {
+        activePath.forEach((pt) => bounds.extend(pt));
+      }
       map.fitBounds(bounds, { top: 70, bottom: 90, left: 70, right: 70 });
     }
-  }, [map, routeFocusRequest, selectedRouteId]);
+  }, [map, routeFocusRequest, selectedRouteId, directionFilter]);
 
   // 2C. High-contrast, multi-layer Precision Bus Route Polylines (never resets camera zoom/pan)
   useEffect(() => {
@@ -307,86 +331,132 @@ const MapRouteAndOverlayController: React.FC<{
         }
       }
 
-      // 1. Ambient Glow Underlay for selected or hovered route (futuristic glass transit glow)
-      if (isSelected || isHovered) {
-        const glow = new google.maps.Polyline({
-          path: def.shapePoints,
-          geodesic: false, // Ensures planar alignment to city street grid
-          strokeColor: `#${def.route.color}`,
-          strokeOpacity: isHovered ? 0.38 : 0.26,
-          strokeWeight: strokeWeight + 12,
-          zIndex: zIndex - 2,
-          clickable: false,
+      // Build directional path layers (for routes with separate one-way street pairs like B62)
+      const pathEntries: Array<{
+        path: LatLngPoint[];
+        arrowPath: google.maps.SymbolPath;
+        arrowColor: string;
+        lineColor: string;
+      }> = def.directionalShapePoints
+        ? isSelected && directionFilter === '0'
+          ? [
+              {
+                path: def.directionalShapePoints['0'],
+                arrowPath: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                arrowColor: `#${def.route.color}`,
+                lineColor: `#${def.route.color}`,
+              },
+            ]
+          : isSelected && directionFilter === '1'
+          ? [
+              {
+                path: def.directionalShapePoints['1'],
+                arrowPath: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                arrowColor: '#38BDF8',
+                lineColor: `#${def.route.color}`,
+              },
+            ]
+          : [
+              {
+                path: def.directionalShapePoints['0'],
+                arrowPath: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                arrowColor: `#${def.route.color}`,
+                lineColor: `#${def.route.color}`,
+              },
+              {
+                path: def.directionalShapePoints['1'],
+                arrowPath: google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+                arrowColor: '#38BDF8',
+                lineColor: `#${def.route.color}`,
+              },
+            ]
+        : [
+            {
+              path: def.shapePoints,
+              arrowPath:
+                isSelected && directionFilter === '1'
+                  ? google.maps.SymbolPath.BACKWARD_CLOSED_ARROW
+                  : google.maps.SymbolPath.FORWARD_CLOSED_ARROW,
+              arrowColor:
+                isSelected && directionFilter === '1' ? '#38BDF8' : `#${def.route.color}`,
+              lineColor: `#${def.route.color}`,
+            },
+          ];
+
+      for (const entry of pathEntries) {
+        // 1. Ambient Glow Underlay for selected or hovered route (futuristic glass transit glow)
+        if (isSelected || isHovered) {
+          const glow = new google.maps.Polyline({
+            path: entry.path,
+            geodesic: false, // Ensures planar alignment to city street grid
+            strokeColor: entry.lineColor,
+            strokeOpacity: isHovered ? 0.38 : 0.26,
+            strokeWeight: strokeWeight + 12,
+            zIndex: zIndex - 2,
+            clickable: false,
+            map,
+          });
+          routePolylinesRef.current.push(glow);
+        }
+
+        // 2. High-contrast Dark/Light Casing Outline
+        const casing = new google.maps.Polyline({
+          path: entry.path,
+          geodesic: false,
+          strokeColor: isHovered ? '#FFFFFF' : '#070A14',
+          strokeOpacity: isHovered ? 0.95 : isSelected ? 0.95 : Math.max(0.2, strokeOpacity * 0.75),
+          strokeWeight: strokeWeight + (isHovered ? 4.5 : isSelected ? 3.5 : 2),
+          zIndex: zIndex - 1,
+          clickable: false, // Prevents casing from swallowing hover/click events
           map,
         });
-        routePolylinesRef.current.push(glow);
-      }
+        routePolylinesRef.current.push(casing);
 
-      // 2. High-contrast Dark/Light Casing Outline
-      const casing = new google.maps.Polyline({
-        path: def.shapePoints,
-        geodesic: false,
-        strokeColor: isHovered ? '#FFFFFF' : '#070A14',
-        strokeOpacity: isHovered ? 0.95 : isSelected ? 0.95 : Math.max(0.2, strokeOpacity * 0.75),
-        strokeWeight: strokeWeight + (isHovered ? 4.5 : isSelected ? 3.5 : 2),
-        zIndex: zIndex - 1,
-        clickable: false, // Prevents casing from swallowing hover/click events
-        map,
-      });
-      routePolylinesRef.current.push(casing);
-
-      // 3. Core High-Precision Colored Route Line
-      const arrowSymbolPath =
-        isSelected && directionFilter === '1'
-          ? google.maps.SymbolPath.BACKWARD_CLOSED_ARROW
-          : google.maps.SymbolPath.FORWARD_CLOSED_ARROW;
-
-      const poly = new google.maps.Polyline({
-        path: def.shapePoints,
-        geodesic: false,
-        strokeColor: `#${def.route.color}`,
-        strokeOpacity,
-        strokeWeight,
-        zIndex,
-        icons:
-          isSelected || isHovered
-            ? [
-                {
-                  icon: {
-                    path: arrowSymbolPath,
-                    scale: isSelected ? 3.2 : 2.5,
-                    fillColor:
-                      isSelected && directionFilter === '1'
-                        ? '#38BDF8'
-                        : `#${def.route.color}`,
-                    fillOpacity: 1,
-                    strokeColor: '#FFFFFF',
-                    strokeWeight: 1.5,
+        // 3. Core High-Precision Colored Route Line
+        const poly = new google.maps.Polyline({
+          path: entry.path,
+          geodesic: false,
+          strokeColor: entry.lineColor,
+          strokeOpacity,
+          strokeWeight,
+          zIndex,
+          icons:
+            isSelected || isHovered
+              ? [
+                  {
+                    icon: {
+                      path: entry.arrowPath,
+                      scale: isSelected ? 3.2 : 2.5,
+                      fillColor: entry.arrowColor,
+                      fillOpacity: 1,
+                      strokeColor: '#FFFFFF',
+                      strokeWeight: 1.5,
+                    },
+                    offset: '25px',
+                    repeat: '75px',
                   },
-                  offset: '25px',
-                  repeat: '75px',
-                },
-              ]
-            : undefined,
-        map,
-      });
+                ]
+              : undefined,
+          map,
+        });
 
-      // Hovering any polyline highlights that route and changes mouse cursor
-      poly.addListener('mouseover', () => {
-        map.setOptions({ draggableCursor: 'pointer' });
-        onHoverRouteRef.current?.(def.route.id);
-      });
-      poly.addListener('mouseout', () => {
-        map.setOptions({ draggableCursor: undefined });
-        onHoverRouteRef.current?.(null);
-      });
+        // Hovering any polyline highlights that route and changes mouse cursor
+        poly.addListener('mouseover', () => {
+          map.setOptions({ draggableCursor: 'pointer' });
+          onHoverRouteRef.current?.(def.route.id);
+        });
+        poly.addListener('mouseout', () => {
+          map.setOptions({ draggableCursor: undefined });
+          onHoverRouteRef.current?.(null);
+        });
 
-      // Clicking any polyline selects that route
-      poly.addListener('click', () => {
-        onSelectRouteRef.current?.(def.route.id);
-      });
+        // Clicking any polyline selects that route
+        poly.addListener('click', () => {
+          onSelectRouteRef.current?.(def.route.id);
+        });
 
-      routePolylinesRef.current.push(poly);
+        routePolylinesRef.current.push(poly);
+      }
     }
 
     return () => {
@@ -529,31 +599,37 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
   gpsCenterTrigger,
   cameraResetTrigger,
   routeShapeFilter,
+  mapTypeId: controlledMapTypeId,
+  mapColorScheme: controlledMapColorScheme,
+  directionFilter: controlledDirectionFilter,
   onSelectVehicle,
   onSelectDepot,
   onSelectRoute,
   onHoverRoute,
   onSwitchTo3DMap,
 }) => {
-  const [mapColorScheme, setMapColorScheme] = useState<'DARK' | 'LIGHT'>('DARK');
-  const [mapTypeId, setMapTypeId] = useState<'roadmap' | 'satellite' | 'hybrid'>('roadmap');
-  const [is3DView, setIs3DView] = useState<boolean>(false);
+  const [internalMapColorScheme] = useState<'DARK' | 'LIGHT'>('DARK');
+  const [internalMapTypeId] = useState<'roadmap' | 'satellite' | 'hybrid'>('roadmap');
+  const mapColorScheme = controlledMapColorScheme ?? internalMapColorScheme;
+  const mapTypeId = controlledMapTypeId ?? internalMapTypeId;
+  const [is3DView] = useState<boolean>(false);
   const [hoveredStop, setHoveredStop] = useState<ObaStop | null>(null);
   const [selectedStop, setSelectedStop] = useState<ObaStop | null>(null);
-  const [routeFocusRequest, setRouteFocusRequest] = useState<{
+  const [routeFocusRequest] = useState<{
     mode: 'ORIGIN' | 'FULL' | 'TERMINUS';
     seq: number;
   } | null>(null);
-  const [directionFilter, setDirectionFilter] = useState<'ALL' | '0' | '1'>('ALL');
+  const [internalDirectionFilter, setInternalDirectionFilter] = useState<'ALL' | '0' | '1'>('ALL');
+  const directionFilter = controlledDirectionFilter ?? internalDirectionFilter;
   const [mapViewport, setMapViewport] = useState<{ heading: number; zoom: number }>({
     heading: 0,
     zoom: 12,
   });
   const [hoveredVehicleRef, setHoveredVehicleRef] = useState<string | null>(null);
 
-  // Reset direction filter when selected route changes
+  // Reset internal direction filter when selected route changes
   useEffect(() => {
-    setDirectionFilter('ALL');
+    setInternalDirectionFilter('ALL');
   }, [selectedRouteId]);
 
   // Active selected route object
@@ -593,17 +669,24 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
     );
   }, [activities, directionFilter]);
 
-  // Stops to display: if a route is selected, show its stops; else show stops filtered by routeShapeFilter
+  // Stops to display: if a route is selected, show its stops (respecting directionFilter); else show stops filtered by routeShapeFilter
   const stopsToDisplay = useMemo(() => {
     const filterQ = (routeShapeFilter || '').trim().toLowerCase();
 
     if (activeRouteDef && activeRouteDef.stops?.length) {
-      if (!filterQ) return activeRouteDef.stops;
+      const dirStops =
+        directionFilter === '1'
+          ? activeRouteDef.directionalStops?.['1'] || [...activeRouteDef.stops].reverse()
+          : directionFilter === '0'
+          ? activeRouteDef.directionalStops?.['0'] || activeRouteDef.stops
+          : activeRouteDef.stops;
+
+      if (!filterQ) return dirStops;
       const isRouteMatch =
         activeRouteDef.route.shortName.toLowerCase().includes(filterQ) ||
         activeRouteDef.route.id.toLowerCase().includes(filterQ);
-      if (isRouteMatch) return activeRouteDef.stops;
-      return activeRouteDef.stops.filter((stop) =>
+      if (isRouteMatch) return dirStops;
+      return dirStops.filter((stop) =>
         stop.routeIds?.some((rId) => rId.toLowerCase().includes(filterQ))
       );
     }
@@ -622,7 +705,7 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
       return routeStops;
     }
     return [];
-  }, [activeRouteDef, routeStops, routeShapeFilter]);
+  }, [activeRouteDef, routeStops, routeShapeFilter, directionFilter]);
 
   // Effective map ID: use DEMO_MAP_ID or provided mapId per CF9
   const effectiveMapId = mapId && mapId.startsWith('DEMO_') ? mapId : 'DEMO_MAP_ID';
@@ -756,54 +839,18 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
                   )}
 
                   <div
-                    className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold border shadow-lg ${
+                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-semibold border shadow-md whitespace-nowrap ${
                       isSelected
                         ? 'bg-amber-400 text-slate-950 border-white ring-2 ring-amber-400/50'
                         : activeAd
-                        ? 'bg-slate-950/95 text-amber-300 border-amber-400 ring-2 ring-amber-400/40 shadow-amber-500/20'
-                        : 'bg-slate-950/95 text-amber-300 border-amber-500/70 hover:border-amber-300'
+                        ? 'bg-slate-950/92 text-amber-300 border-amber-400'
+                        : 'bg-slate-950/90 text-amber-300 border-amber-500/60 hover:border-amber-300'
                     }`}
                   >
-                    <span className="font-mono text-[9px] px-1 py-0.2 rounded bg-black/40 text-amber-200">
-                      {depot.code}
-                    </span>
-                    <span>{depot.name}</span>
-                    <span className="font-mono text-[9px] text-amber-400">
-                      ⚡{depot.electricChargingBays}
-                    </span>
+                    <span className="font-mono text-[9px] font-bold">{depot.code}</span>
+                    <span className="opacity-50">·</span>
+                    <span>{depot.name.replace(' Bus Depot', '').replace(' Depot', '')}</span>
                   </div>
-
-                  {/* Direct clickable route chips when depot is selected or Grand Ave Depot */}
-                  {(isSelected || depot.id === 'GA') && depot.assignedRouteIds.length > 0 && (
-                    <div
-                      className="flex flex-wrap max-w-56 items-center justify-center gap-1 mt-1 bg-slate-950/95 p-1 rounded-md border border-slate-700/80 shadow-md"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      {depot.assignedRouteIds.map((rId) => {
-                        const cleanName = rId.replace('MTA NYCT_', '');
-                        const isRouteSelected = selectedRouteId === rId;
-                        return (
-                          <button
-                            key={rId}
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectDepot?.(depot.id);
-                              onSelectRoute?.(isRouteSelected ? 'ALL' : rId);
-                            }}
-                            title={`View Route ${cleanName} from ${depot.name}`}
-                            className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold transition-transform cursor-pointer ${
-                              isRouteSelected
-                                ? 'bg-sky-400 text-slate-950 scale-105 shadow-xs'
-                                : 'bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-white'
-                            }`}
-                          >
-                            {cleanName}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
               </AdvancedMarker>
             );
@@ -865,8 +912,8 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
                   onMouseLeave={() => setHoveredVehicleRef(null)}
                   title={`MTA ${isArticulated ? '60ft Articulated' : '40ft'} Bus #${shortNum} (${pubLineNameStr}) → ${destNameStr} · Load: ${occupancy.label}`}
                 >
-                  {/* Hover / Selected Detailed Telemetry Card */}
-                  {(isSelected || isHovered) && (
+                  {/* Hover-Only Compact Telemetry Card (Suppressed when selected since Bus Details drawer is open) */}
+                  {isHovered && !isSelected && (
                     <div
                       className="absolute bottom-full mb-7 w-56 p-2 rounded-md bg-slate-950/95 border border-slate-700/90 text-left shadow-xl backdrop-blur-md pointer-events-none z-50"
                       style={{ left: '50%', transform: 'translateX(-50%)' }}
@@ -950,41 +997,56 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
             );
           })}
           {/* High-Precision Origin (Start) and Terminus (End) Badges for Selected Route */}
-          {activeRouteDef && activeRouteDef.shapePoints.length >= 2 && (
-            <>
-              <AdvancedMarker
-                key={`origin-${activeRouteDef.route.id}`}
-                position={activeRouteDef.shapePoints[0]}
-                zIndex={75}
-              >
-                <div className="flex flex-col items-center px-2.5 py-1 rounded-lg bg-emerald-950/95 text-emerald-200 font-bold text-[10px] shadow-xl border border-emerald-400 ring-1 ring-emerald-400/60 cursor-default select-none">
-                  <div className="flex items-center gap-1 text-[9px] font-mono font-extrabold uppercase tracking-wider">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>{activeRouteDef.route.shortName} ORIGIN TERMINAL</span>
+          {activeRouteDef && activeRouteDef.shapePoints.length >= 2 && (() => {
+            const activePath =
+              directionFilter === '1'
+                ? activeRouteDef.directionalShapePoints?.['1'] ||
+                  [...activeRouteDef.shapePoints].reverse()
+                : activeRouteDef.directionalShapePoints?.['0'] || activeRouteDef.shapePoints;
+            const activeDirStops =
+              directionFilter === '1'
+                ? activeRouteDef.directionalStops?.['1'] || [...activeRouteDef.stops].reverse()
+                : activeRouteDef.directionalStops?.['0'] || activeRouteDef.stops;
+            const originPos = activePath[0];
+            const destPos = activePath[activePath.length - 1];
+            const originLabel = activeDirStops[0]?.name || 'Origin';
+            const destLabel = activeDirStops[activeDirStops.length - 1]?.name || 'Terminus';
+            return (
+              <>
+                <AdvancedMarker
+                  key={`origin-${activeRouteDef.route.id}-${directionFilter}`}
+                  position={originPos}
+                  zIndex={75}
+                >
+                  <div className="flex flex-col items-center px-2.5 py-1 rounded-lg bg-emerald-950/95 text-emerald-200 font-bold text-[10px] shadow-xl border border-emerald-400 ring-1 ring-emerald-400/60 cursor-default select-none">
+                    <div className="flex items-center gap-1 text-[9px] font-mono font-extrabold uppercase tracking-wider">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                      <span>{activeRouteDef.route.shortName} ORIGIN TERMINAL</span>
+                    </div>
+                    <div className="text-[10px] font-bold text-white whitespace-nowrap mt-0.5">
+                      {originLabel}
+                    </div>
                   </div>
-                  <div className="text-[10px] font-bold text-white whitespace-nowrap mt-0.5">
-                    {activeRouteDef.stops[0]?.name || 'Origin'}
-                  </div>
-                </div>
-              </AdvancedMarker>
+                </AdvancedMarker>
 
-              <AdvancedMarker
-                key={`term-${activeRouteDef.route.id}`}
-                position={activeRouteDef.shapePoints[activeRouteDef.shapePoints.length - 1]}
-                zIndex={75}
-              >
-                <div className="flex flex-col items-center px-2.5 py-1 rounded-lg bg-rose-950/95 text-rose-200 font-bold text-[10px] shadow-xl border border-rose-400 ring-1 ring-rose-400/60 cursor-default select-none">
-                  <div className="flex items-center gap-1 text-[9px] font-mono font-extrabold uppercase tracking-wider">
-                    <span className="w-2 h-2 rounded-full bg-rose-400" />
-                    <span>{activeRouteDef.route.shortName} DESTINATION TERMINAL</span>
+                <AdvancedMarker
+                  key={`term-${activeRouteDef.route.id}-${directionFilter}`}
+                  position={destPos}
+                  zIndex={75}
+                >
+                  <div className="flex flex-col items-center px-2.5 py-1 rounded-lg bg-rose-950/95 text-rose-200 font-bold text-[10px] shadow-xl border border-rose-400 ring-1 ring-rose-400/60 cursor-default select-none">
+                    <div className="flex items-center gap-1 text-[9px] font-mono font-extrabold uppercase tracking-wider">
+                      <span className="w-2 h-2 rounded-full bg-rose-400" />
+                      <span>{activeRouteDef.route.shortName} DESTINATION TERMINAL</span>
+                    </div>
+                    <div className="text-[10px] font-bold text-white whitespace-nowrap mt-0.5">
+                      {destLabel}
+                    </div>
                   </div>
-                  <div className="text-[10px] font-bold text-white whitespace-nowrap mt-0.5">
-                    {activeRouteDef.stops[activeRouteDef.stops.length - 1]?.name || 'Terminus'}
-                  </div>
-                </div>
-              </AdvancedMarker>
-            </>
-          )}
+                </AdvancedMarker>
+              </>
+            );
+          })()}
           {/* Real-time GPS User Location Marker with Pulsing Radar Rings */}
           {userLocation && (
             <AdvancedMarker
@@ -1010,344 +1072,27 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
         </Map>
       </APIProvider>
 
-      {/* Floating Top Route Explorer Quickbar (Positioned on second row left to avoid colliding with top-row GPS/Layers and SIRI Poll controls) */}
-      <div className="hidden sm:flex absolute top-14 sm:top-15 left-3 sm:left-4 z-30 items-center gap-2 pointer-events-auto max-w-[calc(100%-15rem)]">
-        <div className="px-3 py-1.5 sm:px-3.5 sm:py-1.5 rounded-xl bg-slate-950/90 backdrop-blur-md border border-slate-700/80 shadow-2xl flex items-center gap-1.5 max-w-full overflow-x-auto no-scrollbar">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mr-1 shrink-0">
-            <Bus className="w-4 h-4 text-sky-400" />
-            <span className="hidden md:inline">Select Route:</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onSelectRoute?.('ALL')}
-            className={`px-2.5 py-1 text-xs rounded-lg font-bold font-mono transition-colors shrink-0 cursor-pointer ${
-              selectedRouteId === 'ALL'
-                ? 'bg-sky-500 text-slate-950 shadow-sm'
-                : 'bg-slate-900 text-slate-300 hover:bg-slate-800 hover:text-white border border-slate-800'
-            }`}
-          >
-            All NYC Routes
-          </button>
-
-          {/* Key showcase routes or active depot routes */}
-          {(selectedDepot
-            ? selectedDepot.assignedRouteIds
-            : ['MTA NYCT_B24', 'MTA NYCT_Q29', 'MTA NYCT_Q59', 'MTA NYCT_B62', 'MTA NYCT_B38', 'MTA NYCT_Q44+', 'MTA NYCT_M15+', 'MTA NYCT_B44+']
-          ).map((rId) => {
-            const rDef = ROUTE_CATALOG.find((r) => r.route.id === rId);
-            if (!rDef) return null;
-            const isSelected = selectedRouteId === rId;
-            return (
-              <button
-                key={rId}
-                type="button"
-                onClick={() => onSelectRoute?.(isSelected ? 'ALL' : rId)}
-                className={`px-2.5 py-1 text-xs rounded-lg font-bold font-mono transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
-                  isSelected
-                    ? 'bg-sky-400 text-slate-950 shadow-md ring-2 ring-sky-300/50 scale-105'
-                    : 'bg-slate-900 text-slate-200 hover:bg-slate-800 hover:text-white border border-slate-800'
-                }`}
-              >
-                <span
-                  className="w-2 h-2 rounded-full shrink-0"
-                  style={{ backgroundColor: `#${rDef.route.color}` }}
-                />
-                <span>{rDef.route.shortName}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Floating Top-Right Map Style & Theme Selector (Positioned below SIRI poll bar) */}
-      <div className="hidden sm:flex absolute top-14 sm:top-15 right-2 sm:right-4 z-30 items-center gap-2 pointer-events-auto">
-        <div className="px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl bg-slate-950/85 backdrop-blur-md border border-slate-800 shadow-xl flex items-center gap-2 text-xs">
-          {/* Map Style Dropdown */}
-          <select
-            value={mapTypeId}
-            onChange={(e) => setMapTypeId(e.target.value as any)}
-            className="bg-slate-900 border border-slate-800 text-slate-200 text-xs rounded-lg px-2 py-1 outline-none focus:border-sky-500 cursor-pointer"
-          >
-            <option value="roadmap">Roadmap View</option>
-            <option value="satellite">Satellite View</option>
-            <option value="hybrid">Hybrid Imagery</option>
-          </select>
-
-          {/* Theme Toggle */}
-          <button
-            type="button"
-            onClick={() => setMapColorScheme((t) => (t === 'DARK' ? 'LIGHT' : 'DARK'))}
-            className="px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-white hover:border-sky-500 transition-colors cursor-pointer"
-            title="Toggle Map Color Scheme"
-          >
-            {mapColorScheme === 'DARK' ? '🌙 Dark' : '☀️ Light'}
-          </button>
-        </div>
-      </div>
-
-      {/* Floating Active Route Information Banner (Centered above Camera Presets to prevent overlap with RouteColorLegendPanel) */}
-      {activeRouteDef && (
-        <div className="absolute bottom-20 lg:bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto max-w-md w-[calc(100vw-2rem)] sm:w-[420px]">
-          <div className="p-3.5 rounded-xl bg-slate-950/92 backdrop-blur-md border border-slate-800 shadow-2xl">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div
-                  className="px-2 py-0.5 rounded text-xs font-mono font-bold text-white shadow-xs"
-                  style={{ backgroundColor: `#${activeRouteDef.route.color}` }}
-                >
-                  {activeRouteDef.route.shortName}
-                </div>
-                <span className="text-xs font-semibold text-slate-200">
-                  {activeRouteDef.route.serviceTier} Bus Service
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onSelectRoute?.('ALL')}
-                className="text-[11px] text-slate-400 hover:text-sky-400 font-medium cursor-pointer"
-              >
-                Reset Route
-              </button>
-            </div>
-
-            <div className="text-xs text-slate-100 mt-1.5 leading-snug font-semibold">
-              {activeRouteDef.route.longName}
-            </div>
-            {activeRouteDef.route.description && (
-              <div className="text-[11px] text-slate-400 mt-0.5 leading-snug line-clamp-2">
-                {activeRouteDef.route.description}
-              </div>
-            )}
-
-            {/* Route Directions & Buses Count For Each Way */}
-            {activeRouteDirectionBreakdown && (
-              <div className="mt-2.5 p-2 rounded-lg bg-slate-900/90 border border-slate-800 space-y-1.5">
-                <div className="flex items-center justify-between text-[10px] font-mono">
-                  <span className="text-slate-300 font-bold uppercase tracking-wider flex items-center gap-1">
-                    <Navigation className="w-3 h-3 text-sky-400" />
-                    <span>Route Direction &amp; Buses Each Way</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setDirectionFilter('ALL')}
-                    className={`px-1.5 py-0.5 rounded font-semibold transition-colors cursor-pointer ${
-                      directionFilter === 'ALL'
-                        ? 'bg-sky-500 text-slate-950'
-                        : 'bg-slate-800 text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    Both Ways ({activeRouteDirectionBreakdown.totalBuses} buses)
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-1.5">
-                  {/* Way 1 (Direction 0: Origin -> Terminus) */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDirectionFilter((d) => (d === '0' ? 'ALL' : '0'))
-                    }
-                    className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
-                      directionFilter === '0'
-                        ? 'bg-emerald-950/80 border-emerald-400 ring-1 ring-emerald-400/50'
-                        : 'bg-slate-950/80 border-slate-800 hover:border-emerald-500/50'
-                    }`}
-                    title={`Click to filter buses going to ${activeRouteDirectionBreakdown.way0.destinationStopName}`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[10px] font-mono font-bold text-emerald-400">
-                        ➔ WAY 1 (DIR 0)
-                      </span>
-                      <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-mono text-[10px] font-extrabold">
-                        {activeRouteDirectionBreakdown.way0.count}{' '}
-                        {activeRouteDirectionBreakdown.way0.count === 1 ? 'bus' : 'buses'}
-                      </span>
-                    </div>
-                    <div className="text-[10px] font-semibold text-slate-100 truncate mt-0.5">
-                      To: {activeRouteDirectionBreakdown.way0.shortDestination}
-                    </div>
-                    <div className="text-[9px] text-slate-400 font-mono truncate mt-0.5">
-                      {activeRouteDirectionBreakdown.way0.coachNumbers.length > 0
-                        ? `Coaches: #${activeRouteDirectionBreakdown.way0.coachNumbers.join(', #')}`
-                        : 'No active coaches'}
-                    </div>
-                  </button>
-
-                  {/* Way 2 (Direction 1: Terminus -> Origin) */}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDirectionFilter((d) => (d === '1' ? 'ALL' : '1'))
-                    }
-                    className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
-                      directionFilter === '1'
-                        ? 'bg-sky-950/80 border-sky-400 ring-1 ring-sky-400/50'
-                        : 'bg-slate-950/80 border-slate-800 hover:border-sky-500/50'
-                    }`}
-                    title={`Click to filter buses going to ${activeRouteDirectionBreakdown.way1.destinationStopName}`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-[10px] font-mono font-bold text-sky-400">
-                        ⬅ WAY 2 (DIR 1)
-                      </span>
-                      <span className="px-1.5 py-0.2 rounded bg-sky-500/20 border border-sky-500/40 text-sky-300 font-mono text-[10px] font-extrabold">
-                        {activeRouteDirectionBreakdown.way1.count}{' '}
-                        {activeRouteDirectionBreakdown.way1.count === 1 ? 'bus' : 'buses'}
-                      </span>
-                    </div>
-                    <div className="text-[10px] font-semibold text-slate-100 truncate mt-0.5">
-                      To: {activeRouteDirectionBreakdown.way1.shortDestination}
-                    </div>
-                    <div className="text-[9px] text-slate-400 font-mono truncate mt-0.5">
-                      {activeRouteDirectionBreakdown.way1.coachNumbers.length > 0
-                        ? `Coaches: #${activeRouteDirectionBreakdown.way1.coachNumbers.join(', #')}`
-                        : 'No active coaches'}
-                    </div>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {activeRouteDef.shapePoints.length >= 2 && (
-              <div className="mt-2 flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setRouteFocusRequest((prev) => ({ mode: 'ORIGIN', seq: (prev?.seq || 0) + 1 }))
-                  }
-                  className="flex-1 px-2 py-1 rounded bg-emerald-950/70 hover:bg-emerald-900/80 border border-emerald-500/50 text-emerald-300 text-[10px] font-semibold transition-colors cursor-pointer truncate"
-                  title="Zoom to Origin Terminal"
-                >
-                  ● Origin: {activeRouteDef.stops[0]?.name.split('(')[0]?.trim() || 'Start'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setRouteFocusRequest((prev) => ({ mode: 'FULL', seq: (prev?.seq || 0) + 1 }))
-                  }
-                  className="px-2 py-1 rounded bg-sky-950/80 hover:bg-sky-900 border border-sky-500/50 text-sky-300 text-[10px] font-semibold transition-colors cursor-pointer shrink-0"
-                  title="Frame Full Route"
-                >
-                  Full Route
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setRouteFocusRequest((prev) => ({
-                      mode: 'TERMINUS',
-                      seq: (prev?.seq || 0) + 1,
-                    }))
-                  }
-                  className="flex-1 px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/50 text-rose-300 text-[10px] font-semibold transition-colors cursor-pointer truncate"
-                  title="Zoom to Destination Terminal"
-                >
-                  ● Terminus:{' '}
-                  {activeRouteDef.stops[activeRouteDef.stops.length - 1]?.name
-                    .split('/')[0]
-                    ?.trim() || 'End'}
-                </button>
-              </div>
-            )}
-
-            <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-              <span>Depot: <strong className="text-amber-300">{activeRouteDef.route.depotId}</strong></span>
-              <span>Stops: <strong className="text-sky-300">{activeRouteDef.stops.length}</strong></span>
-              <span>Precision: <strong className="text-emerald-400 font-semibold">{activeRouteDef.shapePoints.length} street pts</strong></span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Depot Network Route Switcher HUD (When a Depot such as Grand Avenue Depot is selected) */}
-      {!activeRouteDef && !hoveredRouteDef && selectedDepot && (
-        <div className="hidden sm:block absolute bottom-20 lg:bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto max-w-lg w-[calc(100vw-2rem)] sm:w-auto">
-          <div className="p-3 rounded-xl bg-slate-950/92 backdrop-blur-md border border-amber-500/50 shadow-2xl">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-mono text-[11px] font-extrabold">
-                  {selectedDepot.code}
-                </span>
-                <span className="text-xs font-bold text-white">
-                  {selectedDepot.name} · Route Network
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onSelectDepot?.('ALL')}
-                className="text-[11px] text-slate-400 hover:text-amber-300 font-medium cursor-pointer"
-              >
-                All Depots
-              </button>
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {ROUTE_CATALOG.filter((r) => r.route.depotId === selectedDepot.id).map((def) => {
-                const bd = getRouteDirectionBreakdown(def.route.id, activities);
-                return (
-                  <button
-                    key={def.route.id}
-                    type="button"
-                    onClick={() => onSelectRoute?.(def.route.id)}
-                    onMouseEnter={() => onHoverRoute?.(def.route.id)}
-                    onMouseLeave={() => onHoverRoute?.(null)}
-                    title={`${def.route.shortName}: ${bd.totalBuses} buses (${bd.way0.count} ➔ ${bd.way0.shortDestination} | ${bd.way1.count} ⬅ ${bd.way1.shortDestination})`}
-                    className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 hover:border-sky-400 text-[11px] font-mono font-bold text-slate-100 transition-all cursor-pointer shadow-xs"
-                  >
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: `#${def.route.color}` }}
-                    />
-                    <span>{def.route.shortName}</span>
-                    <span className="text-[9px] text-slate-400 font-normal">
-                      ({bd.way0.count}➔/{bd.way1.count}⬅)
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Floating Hovered Route Preview HUD when exploring route lines */}
+      {/* Quiet Single-Line Hover Preview When Hovering a Route Polyline */}
       {!activeRouteDef && hoveredRouteDef && (
-        <div className="absolute bottom-20 lg:bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none max-w-sm w-[calc(100vw-2rem)] sm:w-auto">
-          <div className="p-3 rounded-xl bg-slate-950/95 backdrop-blur-md border border-sky-500/60 shadow-2xl">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div
-                  className="px-2 py-0.5 rounded text-xs font-mono font-bold text-white shadow-xs shrink-0"
-                  style={{ backgroundColor: `#${hoveredRouteDef.route.color}` }}
-                >
-                  {hoveredRouteDef.route.shortName}
-                </div>
-                <span className="text-xs font-semibold text-slate-100 truncate">
-                  {hoveredRouteDef.route.longName}
-                </span>
-              </div>
-              {hoveredRouteDirectionBreakdown && (
-                <span className="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-mono text-[10px] font-bold shrink-0">
+        <div className="hidden sm:block absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+          <div className="px-3 py-1.5 rounded-lg bg-slate-950/92 backdrop-blur-md border border-slate-700/80 shadow-xl flex items-center gap-2 text-xs whitespace-nowrap">
+            <span
+              className="px-1.5 py-0.5 rounded font-mono text-[11px] font-bold text-white"
+              style={{ backgroundColor: `#${hoveredRouteDef.route.color}` }}
+            >
+              {hoveredRouteDef.route.shortName}
+            </span>
+            <span className="text-slate-100 font-medium max-w-xs truncate">
+              {hoveredRouteDef.route.longName}
+            </span>
+            {hoveredRouteDirectionBreakdown && (
+              <>
+                <span className="text-slate-600">·</span>
+                <span className="font-mono text-sky-400 tabular-nums">
                   {hoveredRouteDirectionBreakdown.totalBuses} buses
                 </span>
-              )}
-            </div>
-            {hoveredRouteDirectionBreakdown && (
-              <div className="mt-1.5 grid grid-cols-2 gap-1.5 text-[10px] font-mono">
-                <div className="px-2 py-1 rounded bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 truncate">
-                  ➔ {hoveredRouteDirectionBreakdown.way0.shortDestination}:{' '}
-                  <strong>{hoveredRouteDirectionBreakdown.way0.count}</strong>
-                </div>
-                <div className="px-2 py-1 rounded bg-sky-950/60 border border-sky-500/40 text-sky-300 truncate">
-                  ⬅ {hoveredRouteDirectionBreakdown.way1.shortDestination}:{' '}
-                  <strong>{hoveredRouteDirectionBreakdown.way1.count}</strong>
-                </div>
-              </div>
+              </>
             )}
-            <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-              <span>Depot: <strong className="text-amber-300">{hoveredRouteDef.route.depotId}</strong></span>
-              <span className="text-emerald-400">{hoveredRouteDef.shapePoints.length} vertices</span>
-              <span className="text-sky-400 font-semibold">Click line to focus</span>
-            </div>
           </div>
         </div>
       )}

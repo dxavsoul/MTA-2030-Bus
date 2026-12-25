@@ -9,7 +9,7 @@ import {
   MTA_AGENCIES,
   MTA_DEPOTS,
   ROUTE_CATALOG,
-} from './src/data/nycMtaCache.js';
+} from './src/data/nycMtaCache.ts';
 
 dotenv.config();
 

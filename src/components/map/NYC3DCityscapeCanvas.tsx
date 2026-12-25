@@ -1343,103 +1343,109 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
             emissiveIntensity = 0.2;
           }
 
-          const rawPts3D = def.shapePoints.map((pt) => {
-            const p = latLngToSceneMeters(pt, NYC_CENTER, SCENE_SCALE);
-            let yElev = elevation;
-            // Smoothly arch 3D route tubes over 3D bridges (Greenpoint Ave, Kosciuszko, Pulaski, Williamsburg, Queensboro, etc.)
-            for (const br of NYC_BRIDGES_3D) {
-              for (const bPt of br.path) {
-                const dLat = pt.lat - bPt.lat;
-                const dLng = pt.lng - bPt.lng;
-                const distSq = dLat * dLat + dLng * dLng;
-                if (distSq < 0.000018) {
-                  const factor = Math.max(0, 1 - Math.sqrt(distSq) / 0.0042);
-                  yElev = Math.max(yElev, elevation + (br.deckElevation - elevation + 0.65) * factor);
+          const shapeList = def.directionalShapePoints
+            ? [def.directionalShapePoints['0'], def.directionalShapePoints['1']]
+            : [def.shapePoints];
+
+          for (let shapeIdx = 0; shapeIdx < shapeList.length; shapeIdx++) {
+            const shapePts = shapeList[shapeIdx];
+            const rawPts3D = shapePts.map((pt) => {
+              const p = latLngToSceneMeters(pt, NYC_CENTER, SCENE_SCALE);
+              let yElev = elevation;
+              // Smoothly arch 3D route tubes over 3D bridges (Greenpoint Ave, Kosciuszko, Pulaski, Williamsburg, Queensboro, etc.)
+              for (const br of NYC_BRIDGES_3D) {
+                for (const bPt of br.path) {
+                  const dLat = pt.lat - bPt.lat;
+                  const dLng = pt.lng - bPt.lng;
+                  const distSq = dLat * dLat + dLng * dLng;
+                  if (distSq < 0.000018) {
+                    const factor = Math.max(0, 1 - Math.sqrt(distSq) / 0.0042);
+                    yElev = Math.max(yElev, elevation + (br.deckElevation - elevation + 0.65) * factor);
+                  }
                 }
               }
+              return new THREE.Vector3(p.x, yElev, p.z);
+            });
+
+            // Deduplicate consecutive 3D points to prevent zero-length tangents in CatmullRomCurve3
+            const pts3D: THREE.Vector3[] = [];
+            for (const pt of rawPts3D) {
+              if (pts3D.length === 0 || pt.distanceToSquared(pts3D[pts3D.length - 1]) > 0.04) {
+                pts3D.push(pt);
+              }
             }
-            return new THREE.Vector3(p.x, yElev, p.z);
-          });
-
-          // Deduplicate consecutive 3D points to prevent zero-length tangents in CatmullRomCurve3
-          const pts3D: THREE.Vector3[] = [];
-          for (const pt of rawPts3D) {
-            if (pts3D.length === 0 || pt.distanceToSquared(pts3D[pts3D.length - 1]) > 0.04) {
-              pts3D.push(pt);
+            if (rawPts3D.length >= 2 && pts3D.length === 1) {
+              pts3D.push(rawPts3D[rawPts3D.length - 1]);
             }
-          }
-          if (rawPts3D.length >= 2 && pts3D.length === 1) {
-            pts3D.push(rawPts3D[rawPts3D.length - 1]);
-          }
 
-          if (pts3D.length >= 2) {
-            try {
-              const curve = new THREE.CatmullRomCurve3(pts3D, false, 'centripetal', 0.5);
-              curve.arcLengthDivisions = 60;
-              const tubeSegments = Math.min(Math.max(pts3D.length * 2, 48), 220);
+            if (pts3D.length >= 2) {
+              try {
+                const curve = new THREE.CatmullRomCurve3(pts3D, false, 'centripetal', 0.5);
+                curve.arcLengthDivisions = 60;
+                const tubeSegments = Math.min(Math.max(pts3D.length * 2, 48), 220);
 
-              // 1. Concentric Holographic Outer Halo (Neon Shield)
-              const haloRadius = tubeRadius * (isSelectedRoute || isHoveredRoute ? 2.2 : 1.75);
-              const haloGeom = new THREE.TubeGeometry(curve, tubeSegments, haloRadius, 8, false);
-              const haloMat = new THREE.MeshBasicMaterial({
-                color: new THREE.Color(`#${def.route.color}`),
-                transparent: true,
-                opacity: isHoveredRoute ? 0.45 : isSelectedRoute ? 0.35 : isDepotRoute ? 0.2 : 0.08,
-                blending: THREE.AdditiveBlending,
-                depthWrite: false,
-              });
-              routesGroup.add(new THREE.Mesh(haloGeom, haloMat));
-
-              // 2. High-Precision Glowing Core Tube
-              const coreGeom = new THREE.TubeGeometry(curve, tubeSegments, tubeRadius, 10, false);
-              const coreMat = new THREE.MeshStandardMaterial({
-                color: new THREE.Color(`#${def.route.color}`),
-                emissive: new THREE.Color(`#${def.route.color}`),
-                emissiveIntensity,
-                roughness: 0.15,
-                metalness: 0.1,
-                transparent: true,
-                opacity: coreOpacity,
-              });
-              const coreMesh = new THREE.Mesh(coreGeom, coreMat);
-              coreMesh.userData = { routeId: def.route.id, shortName: def.route.shortName };
-              routesGroup.add(coreMesh);
-
-              // 3. Traveling Energy Pulses (Animated Flow Particles) along selected & depot routes
-              if (isSelectedRoute || isHoveredRoute || (isDepotRoute && rId === 'ALL')) {
-                const pulseCount = isSelectedRoute || isHoveredRoute ? 6 : 3;
-                const pulseGeom = new THREE.SphereGeometry(tubeRadius * 1.5, 12, 12);
-                const pulseMat = new THREE.MeshStandardMaterial({
-                  color: 0xffffff,
-                  emissive: new THREE.Color(`#${def.route.color}`),
-                  emissiveIntensity: 2.5,
-                  roughness: 0.1,
+                // 1. Concentric Holographic Outer Halo (Neon Shield)
+                const haloRadius = tubeRadius * (isSelectedRoute || isHoveredRoute ? 2.2 : 1.75);
+                const haloGeom = new THREE.TubeGeometry(curve, tubeSegments, haloRadius, 8, false);
+                const haloMat = new THREE.MeshBasicMaterial({
+                  color: new THREE.Color(`#${def.route.color}`),
+                  transparent: true,
+                  opacity: isHoveredRoute ? 0.45 : isSelectedRoute ? 0.35 : isDepotRoute ? 0.2 : 0.08,
+                  blending: THREE.AdditiveBlending,
+                  depthWrite: false,
                 });
+                routesGroup.add(new THREE.Mesh(haloGeom, haloMat));
 
-                for (let pIdx = 0; pIdx < pulseCount; pIdx++) {
-                  const pulseMesh = new THREE.Mesh(pulseGeom, pulseMat);
-                  routePulsesGroup.add(pulseMesh);
-                  activeRoutePulses.push({
-                    curve,
-                    mesh: pulseMesh,
-                    speed: 0.12,
-                    offset: pIdx / pulseCount,
+                // 2. High-Precision Glowing Core Tube
+                const coreGeom = new THREE.TubeGeometry(curve, tubeSegments, tubeRadius, 10, false);
+                const coreMat = new THREE.MeshStandardMaterial({
+                  color: new THREE.Color(`#${def.route.color}`),
+                  emissive: new THREE.Color(`#${def.route.color}`),
+                  emissiveIntensity,
+                  roughness: 0.15,
+                  metalness: 0.1,
+                  transparent: true,
+                  opacity: coreOpacity,
+                });
+                const coreMesh = new THREE.Mesh(coreGeom, coreMat);
+                coreMesh.userData = { routeId: def.route.id, shortName: def.route.shortName };
+                routesGroup.add(coreMesh);
+
+                // 3. Traveling Energy Pulses (Animated Flow Particles) along selected & depot routes
+                if (isSelectedRoute || isHoveredRoute || (isDepotRoute && rId === 'ALL')) {
+                  const pulseCount = isSelectedRoute || isHoveredRoute ? 6 : 3;
+                  const pulseGeom = new THREE.SphereGeometry(tubeRadius * 1.5, 12, 12);
+                  const pulseMat = new THREE.MeshStandardMaterial({
+                    color: 0xffffff,
+                    emissive: new THREE.Color(`#${def.route.color}`),
+                    emissiveIntensity: 2.5,
+                    roughness: 0.1,
                   });
-                }
-              }
-            } catch (_curveErr) {
-              // Fallback to clean 3D line if TubeGeometry fails on extreme geometry
-              const fallbackGeom = new THREE.BufferGeometry().setFromPoints(pts3D);
-              const fallbackMat = new THREE.LineBasicMaterial({
-                color: new THREE.Color(`#${def.route.color}`),
-              });
-              const fallbackLine = new THREE.Line(fallbackGeom, fallbackMat);
-              fallbackLine.userData = { routeId: def.route.id, shortName: def.route.shortName };
-              routesGroup.add(fallbackLine);
-            }
 
-            // 4. Vertical Holographic Terminus Beacons (Origin & Terminus)
-            if (isSelectedRoute || isHoveredRoute) {
+                  for (let pIdx = 0; pIdx < pulseCount; pIdx++) {
+                    const pulseMesh = new THREE.Mesh(pulseGeom, pulseMat);
+                    routePulsesGroup.add(pulseMesh);
+                    activeRoutePulses.push({
+                      curve,
+                      mesh: pulseMesh,
+                      speed: 0.12,
+                      offset: pIdx / pulseCount,
+                    });
+                  }
+                }
+              } catch (_curveErr) {
+                // Fallback to clean 3D line if TubeGeometry fails on extreme geometry
+                const fallbackGeom = new THREE.BufferGeometry().setFromPoints(pts3D);
+                const fallbackMat = new THREE.LineBasicMaterial({
+                  color: new THREE.Color(`#${def.route.color}`),
+                });
+                const fallbackLine = new THREE.Line(fallbackGeom, fallbackMat);
+                fallbackLine.userData = { routeId: def.route.id, shortName: def.route.shortName };
+                routesGroup.add(fallbackLine);
+              }
+
+              // 4. Vertical Holographic Terminus Beacons (Origin & Terminus)
+              if (shapeIdx === 0 && (isSelectedRoute || isHoveredRoute)) {
               const originPt = pts3D[0];
               const termPt = pts3D[pts3D.length - 1];
 
@@ -1489,7 +1495,8 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
               });
               const termRing = new THREE.Mesh(termRingGeom, termRingMat);
               termRing.position.set(termPt.x, 0.35, termPt.z);
-              terminusBeaconsGroup.add(termRing);
+                terminusBeaconsGroup.add(termRing);
+              }
             }
           }
         }
@@ -2422,177 +2429,7 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
         <canvas ref={fallback2DCanvasRef} className="w-full h-full block" />
       )}
 
-      {/* TOP HUD: Borough Focus Navigation Bar & 3D Layer Controls (Positioned on second row to avoid overlapping top-row GPS/Layers and SIRI Poll controls) */}
-      <div className="hidden sm:flex absolute top-14 sm:top-15 left-3 sm:left-4 right-3 sm:right-4 z-30 items-center justify-start gap-1 sm:gap-1.5 p-1.5 bg-slate-950/90 backdrop-blur-md rounded-xl border border-slate-700/80 shadow-2xl pointer-events-auto w-fit max-w-[calc(100%-1.5rem)] sm:max-w-[calc(100%-2rem)] mx-auto overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-sky-400 border-r border-slate-800 shrink-0">
-          <Compass className="w-3.5 h-3.5 text-sky-400" />
-          <span>Borough Focus</span>
-        </div>
-
-        {/* Borough Quick-Jump Presets */}
-        {BOROUGH_CAMERA_PRESETS.map((preset) => {
-          const isActive = activeBoroughPreset === preset.id;
-          const isGrandAve = preset.id === 'preset-grand-ave';
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              onClick={() => flyToBoroughPreset(preset)}
-              title={preset.description}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all cursor-pointer shrink-0 ${
-                isActive
-                  ? isGrandAve
-                    ? 'bg-amber-400 text-slate-950 font-bold shadow-md shadow-amber-400/25 ring-1 ring-white'
-                    : 'bg-sky-400 text-slate-950 font-bold shadow-md shadow-sky-400/25 ring-1 ring-white'
-                  : isGrandAve
-                  ? 'bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border border-amber-500/40'
-                  : 'bg-slate-900/90 text-slate-300 hover:bg-slate-800 hover:text-white border border-slate-700/60'
-              }`}
-            >
-              {isGrandAve && <Sparkles className="w-3 h-3 text-amber-300" />}
-              <span>{preset.label}</span>
-            </button>
-          );
-        })}
-
-        {/* Layer Toggles Divider */}
-        <div className="h-4 w-[1px] bg-slate-800 mx-1 shrink-0" />
-
-        <button
-          type="button"
-          onClick={() => setShowPointCloud(!showPointCloud)}
-          title="Toggle Futuristic Granulated LiDAR Point-Cloud Matrix"
-          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold transition-colors cursor-pointer shrink-0 ${
-            showPointCloud
-              ? 'bg-cyan-950 text-cyan-300 border border-cyan-500/70 shadow-xs'
-              : 'bg-slate-900/60 text-slate-400 border border-slate-800 hover:text-slate-200'
-          }`}
-        >
-          <Sparkles className="w-3 h-3 text-cyan-400" />
-          <span>LiDAR Granules</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowLandmasses(!showLandmasses)}
-          title="Toggle Brooklyn & Queens Landmass Terrains"
-          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer shrink-0 ${
-            showLandmasses
-              ? 'bg-sky-950 text-sky-300 border border-sky-600/60'
-              : 'bg-slate-900/60 text-slate-400 border border-slate-800 hover:text-slate-200'
-          }`}
-        >
-          <Layers className="w-3 h-3" />
-          <span>Borough Plates</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowBridgesAndHighways(!showBridgesAndHighways)}
-          title="Toggle 3D Bridges & Arterials (Pulaski, Kosciuszko, Williamsburg, BQE, LIE)"
-          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer shrink-0 ${
-            showBridgesAndHighways
-              ? 'bg-emerald-950 text-emerald-300 border border-emerald-600/60'
-              : 'bg-slate-900/60 text-slate-400 border border-slate-800 hover:text-slate-200'
-          }`}
-        >
-          <Navigation className="w-3 h-3" />
-          <span>3D Bridges</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setShowNeighborhoodBadges(!showNeighborhoodBadges)}
-          title="Toggle Queens & Brooklyn Neighborhood Markers"
-          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-medium transition-colors cursor-pointer shrink-0 ${
-            showNeighborhoodBadges
-              ? 'bg-purple-950 text-purple-300 border border-purple-600/60'
-              : 'bg-slate-900/60 text-slate-400 border border-slate-800 hover:text-slate-200'
-          }`}
-        >
-          <MapPin className="w-3 h-3" />
-          <span>Districts</span>
-        </button>
-
-        {/* Real-Time Vehicle Load / Occupancy Status Indicator Filters */}
-        <div className="h-4 w-[1px] bg-slate-800 mx-1 shrink-0" />
-
-        <div className="flex items-center gap-1">
-          <span className="text-[10px] text-slate-400 font-semibold px-1 flex items-center gap-1">
-            <Users className="w-3 h-3 text-sky-400" />
-            <span>Load:</span>
-          </span>
-
-          <button
-            type="button"
-            onClick={() => setOccupancyFilter('ALL')}
-            title="Display all buses regardless of vehicle load"
-            className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
-              occupancyFilter === 'ALL'
-                ? 'bg-sky-400 text-slate-950 font-bold shadow-xs'
-                : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
-            }`}
-          >
-            ALL ({fleetOccupancySummary.totalBuses})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOccupancyFilter(occupancyFilter === 'LOW' ? 'ALL' : 'LOW')}
-            title="Seats Available (< 35% load) - Click to isolate"
-            className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
-              occupancyFilter === 'LOW'
-                ? 'bg-emerald-400 text-slate-950 ring-1 ring-white'
-                : 'bg-emerald-950/60 text-emerald-400 border border-emerald-600/30 hover:border-emerald-500'
-            }`}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-            <span>LOW ({fleetOccupancySummary.lowCount})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOccupancyFilter(occupancyFilter === 'MODERATE' ? 'ALL' : 'MODERATE')}
-            title="Few Seats Available (35 - 70% load) - Click to isolate"
-            className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
-              occupancyFilter === 'MODERATE'
-                ? 'bg-amber-400 text-slate-950 ring-1 ring-white'
-                : 'bg-amber-950/60 text-amber-400 border border-amber-600/30 hover:border-amber-500'
-            }`}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-            <span>MOD ({fleetOccupancySummary.moderateCount})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOccupancyFilter(occupancyFilter === 'HIGH' ? 'ALL' : 'HIGH')}
-            title="Standing Room Only (70 - 90% load) - Click to isolate"
-            className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
-              occupancyFilter === 'HIGH'
-                ? 'bg-orange-400 text-slate-950 ring-1 ring-white'
-                : 'bg-orange-950/60 text-orange-400 border border-orange-600/30 hover:border-orange-500'
-            }`}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-orange-400" />
-            <span>HIGH ({fleetOccupancySummary.highCount})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOccupancyFilter(occupancyFilter === 'FULL' ? 'ALL' : 'FULL')}
-            title="Bus Full / At Capacity (> 90% load) - Click to isolate"
-            className={`flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold transition-all cursor-pointer ${
-              occupancyFilter === 'FULL'
-                ? 'bg-rose-400 text-slate-950 ring-1 ring-white'
-                : 'bg-rose-950/60 text-rose-400 border border-rose-600/30 hover:border-rose-500'
-            }`}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-            <span>FULL ({fleetOccupancySummary.fullCount})</span>
-          </button>
-        </div>
-      </div>
+      {/* Floating second-row 3D HUD removed for an unobstructed full-screen 3D map */}
 
       {/* 3D Neighborhood & District Floating Badges (Queens & Brooklyn) */}
       {showNeighborhoodBadges && (
@@ -2760,7 +2597,7 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
         {projectedBuses.map((bus) => {
           if (!bus.visible) return null;
           const isHovered = hoveredVehicleRef === bus.vehicleRef;
-          const isHighlighted = bus.isSelected || isHovered;
+          const isHighlighted = isHovered && !bus.isSelected;
 
           return (
             <div
@@ -2995,171 +2832,19 @@ export const NYC3DCityscapeCanvas: React.FC<NYC3DCityscapeCanvasProps> = ({
         </div>
       )}
 
-      {/* Floating 3D Active Route Information Banner (Centered above Camera Presets to prevent overlap with RouteColorLegendPanel) */}
-      {activeRouteDef && (
-        <div className="hidden sm:block absolute bottom-20 lg:bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto max-w-md w-[calc(100vw-2rem)] sm:w-auto">
-          <div className="p-3.5 rounded-xl bg-slate-950/90 backdrop-blur-md border border-slate-800 shadow-2xl">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <div
-                  className="px-2 py-0.5 rounded text-xs font-mono font-bold text-white shadow-xs"
-                  style={{ backgroundColor: `#${activeRouteDef.route.color}` }}
-                >
-                  {activeRouteDef.route.shortName}
-                </div>
-                <span className="text-xs font-semibold text-slate-200">
-                  {activeRouteDef.route.serviceTier} 3D Corridor
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onSelectRoute?.('ALL')}
-                className="text-[11px] text-slate-400 hover:text-sky-400 font-medium cursor-pointer"
-              >
-                Reset Route
-              </button>
-            </div>
-
-            <div className="text-xs text-slate-100 mt-1.5 leading-snug font-semibold">
-              {activeRouteDef.route.longName}
-            </div>
-            {activeRouteDef.route.description && (
-              <div className="text-[11px] text-slate-400 mt-0.5 leading-snug">
-                {activeRouteDef.route.description}
-              </div>
-            )}
-
-            {/* 3D Corridor Quick-Focus Buttons (Origin, Full 3D Corridor, Terminus) */}
-            {activeRouteDef.shapePoints.length >= 2 && (
-              <div className="mt-2.5 flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const cam = cameraStateRef.current;
-                    const firstPt = activeRouteDef.shapePoints[0];
-                    const pos = latLngToSceneMeters(firstPt, NYC_CENTER, SCENE_SCALE);
-                    cam.desiredTargetX = pos.x;
-                    cam.desiredTargetZ = pos.z;
-                    cam.desiredDistance = 215;
-                  }}
-                  className="flex-1 px-2 py-1 rounded bg-emerald-950/70 hover:bg-emerald-900/80 border border-emerald-500/50 text-emerald-300 text-[10px] font-semibold transition-colors cursor-pointer truncate"
-                  title="Fly 3D camera to Origin Terminal"
-                >
-                  ● Origin: {activeRouteDef.stops[0]?.name.split('(')[0]?.trim() || 'Start'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const cam = cameraStateRef.current;
-                    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-                    for (const pt of activeRouteDef.shapePoints) {
-                      const p = latLngToSceneMeters(pt, NYC_CENTER, SCENE_SCALE);
-                      if (p.x < minX) minX = p.x;
-                      if (p.x > maxX) maxX = p.x;
-                      if (p.z < minZ) minZ = p.z;
-                      if (p.z > maxZ) maxZ = p.z;
-                    }
-                    cam.desiredTargetX = (minX + maxX) * 0.5;
-                    cam.desiredTargetZ = (minZ + maxZ) * 0.5;
-                    const span = Math.max(maxX - minX, maxZ - minZ);
-                    cam.desiredDistance = Math.min(Math.max(span * 1.15, 290), 650);
-                  }}
-                  className="px-2 py-1 rounded bg-sky-950/80 hover:bg-sky-900 border border-sky-500/50 text-sky-300 text-[10px] font-semibold transition-colors cursor-pointer shrink-0"
-                  title="Frame Full 3D Route Corridor"
-                >
-                  Full 3D
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const cam = cameraStateRef.current;
-                    const lastPt = activeRouteDef.shapePoints[activeRouteDef.shapePoints.length - 1];
-                    const pos = latLngToSceneMeters(lastPt, NYC_CENTER, SCENE_SCALE);
-                    cam.desiredTargetX = pos.x;
-                    cam.desiredTargetZ = pos.z;
-                    cam.desiredDistance = 215;
-                  }}
-                  className="flex-1 px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/50 text-rose-300 text-[10px] font-semibold transition-colors cursor-pointer truncate"
-                  title="Fly 3D camera to Destination Terminal"
-                >
-                  ● Terminus: {activeRouteDef.stops[activeRouteDef.stops.length - 1]?.name.split('/')[0]?.trim() || 'End'}
-                </button>
-              </div>
-            )}
-
-            <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-              <span>Depot: <strong className="text-amber-300">{activeRouteDef.route.depotId}</strong></span>
-              <span>Stops: <strong className="text-sky-300">{activeRouteDef.stops.length}</strong></span>
-              <span>Precision: <strong className="text-emerald-400 font-semibold">{activeRouteDef.shapePoints.length} pts</strong></span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Floating 3D Depot Network Route Switcher HUD (When a Depot such as Grand Avenue Depot is selected) */}
-      {!activeRouteDef && !hoveredRouteDef && selectedDepot && (
-        <div className="hidden sm:block absolute bottom-20 lg:bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-auto max-w-lg w-[calc(100vw-2rem)] sm:w-auto">
-          <div className="p-3 rounded-xl bg-slate-950/92 backdrop-blur-md border border-amber-500/50 shadow-2xl">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-mono text-[11px] font-extrabold">
-                  {selectedDepot.code}
-                </span>
-                <span className="text-xs font-bold text-white">
-                  {selectedDepot.name} · 3D Route Network
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onSelectDepot?.('ALL')}
-                className="text-[11px] text-slate-400 hover:text-amber-300 font-medium cursor-pointer"
-              >
-                All Depots
-              </button>
-            </div>
-            <div className="mt-2 flex flex-wrap items-center gap-1.5">
-              {ROUTE_CATALOG.filter((r) => r.route.depotId === selectedDepot.id).map((def) => (
-                <button
-                  key={def.route.id}
-                  type="button"
-                  onClick={() => onSelectRoute(def.route.id)}
-                  onMouseEnter={() => onHoverRoute?.(def.route.id)}
-                  onMouseLeave={() => onHoverRoute?.(null)}
-                  title={`${def.route.shortName}: ${def.route.longName}`}
-                  className="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 hover:border-sky-400 text-[11px] font-mono font-bold text-slate-100 transition-all cursor-pointer shadow-xs"
-                >
-                  <span
-                    className="w-2 h-2 rounded-full shrink-0"
-                    style={{ backgroundColor: `#${def.route.color}` }}
-                  />
-                  <span>{def.route.shortName}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Floating 3D Hovered Route Preview HUD (Centered above Camera Presets) */}
+      {/* Quiet Single-Line Hover Preview for 3D Route Tubes */}
       {!activeRouteDef && hoveredRouteDef && (
-        <div className="hidden sm:block absolute bottom-20 lg:bottom-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none max-w-sm w-[calc(100vw-2rem)] sm:w-auto">
-          <div className="p-3 rounded-xl bg-slate-950/95 backdrop-blur-md border border-sky-500/60 shadow-2xl">
-            <div className="flex items-center gap-2">
-              <div
-                className="px-2 py-0.5 rounded text-xs font-mono font-bold text-white shadow-xs"
-                style={{ backgroundColor: `#${hoveredRouteDef.route.color}` }}
-              >
-                {hoveredRouteDef.route.shortName}
-              </div>
-              <span className="text-xs font-semibold text-slate-100">
-                {hoveredRouteDef.route.longName}
-              </span>
-            </div>
-            <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400 font-mono">
-              <span>Depot: <strong className="text-amber-300">{hoveredRouteDef.route.depotId}</strong></span>
-              <span className="text-emerald-400">{hoveredRouteDef.shapePoints.length} vertices</span>
-              <span className="text-sky-400 font-semibold">Click 3D tube to select</span>
-            </div>
+        <div className="hidden sm:block absolute bottom-4 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+          <div className="px-3 py-1.5 rounded-lg bg-slate-950/92 backdrop-blur-md border border-slate-700/80 shadow-xl flex items-center gap-2 text-xs whitespace-nowrap">
+            <span
+              className="px-1.5 py-0.5 rounded font-mono text-[11px] font-bold text-white"
+              style={{ backgroundColor: `#${hoveredRouteDef.route.color}` }}
+            >
+              {hoveredRouteDef.route.shortName}
+            </span>
+            <span className="text-slate-100 font-medium max-w-xs truncate">
+              {hoveredRouteDef.route.longName}
+            </span>
           </div>
         </div>
       )}

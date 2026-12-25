@@ -29,61 +29,60 @@ export const TransitAlertBannerOverlay: React.FC<TransitAlertBannerOverlayProps>
 
   if (relevantAlerts.length === 0) return null;
 
+  const primaryAlert = relevantAlerts[0];
+  const extraCount = relevantAlerts.length - 1;
+  const isUrgent = primaryAlert.severity === 'urgent';
+  const isWarning = primaryAlert.severity === 'warning';
+
   return (
-    <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 w-11/12 max-w-2xl flex flex-col gap-2 pointer-events-auto">
-      {relevantAlerts.slice(0, 2).map((alert) => {
-        const isUrgent = alert.severity === 'urgent';
-        const isWarning = alert.severity === 'warning';
-
-        return (
-          <div
-            key={alert.id}
-            className={`flex items-center justify-between gap-3 px-4 py-2.5 rounded-lg border shadow-lg backdrop-blur-md transition-all ${
-              isUrgent
-                ? 'bg-rose-950/90 border-rose-600/70 text-rose-100'
-                : isWarning
-                ? 'bg-amber-950/90 border-amber-600/70 text-amber-100'
-                : 'bg-slate-900/90 border-sky-500/50 text-slate-100'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="shrink-0 p-1.5 rounded-md bg-black/20">
-                {isUrgent ? (
-                  <AlertTriangle className="w-4 h-4 text-rose-400" />
-                ) : isWarning ? (
-                  <Megaphone className="w-4 h-4 text-amber-400" />
-                ) : (
-                  <Info className="w-4 h-4 text-sky-400" />
-                )}
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs font-semibold tracking-wide">
-                  <span className="uppercase tracking-wider font-mono text-[10px] opacity-80">
-                    {alert.severity}
-                  </span>
-                  <span>·</span>
-                  <span className="truncate">{alert.title}</span>
-                </div>
-                <p className="text-xs text-slate-300 truncate max-w-lg mt-0.5">{alert.message}</p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setDismissedIds((prev) => new Set([...prev, alert.id]));
-                  onDismissAlert?.(alert.id);
-                }}
-                className="p-1 text-slate-400 hover:text-slate-100 transition-colors rounded hover:bg-white/10"
-                title="Dismiss alert"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+    <div className="absolute top-16 right-3 sm:right-4 z-20 w-[calc(100vw-1.5rem)] max-w-sm pointer-events-auto">
+      <div
+        className={`flex items-start justify-between gap-2.5 px-3.5 py-2.5 rounded-xl border shadow-xl backdrop-blur-md transition-all ${
+          isUrgent
+            ? 'bg-rose-950/95 border-rose-500/60 text-rose-100'
+            : isWarning
+            ? 'bg-amber-950/95 border-amber-500/60 text-amber-100'
+            : 'bg-slate-950/95 border-slate-700/80 text-slate-100'
+        }`}
+      >
+        <div className="flex items-start gap-2.5 min-w-0">
+          <div className="shrink-0 p-1 rounded-md bg-black/25 mt-0.5">
+            {isUrgent ? (
+              <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
+            ) : isWarning ? (
+              <Megaphone className="w-3.5 h-3.5 text-amber-400" />
+            ) : (
+              <Info className="w-3.5 h-3.5 text-sky-400" />
+            )}
           </div>
-        );
-      })}
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 text-xs font-semibold">
+              <span className="truncate">{primaryAlert.title}</span>
+              {extraCount > 0 && (
+                <span className="text-[10px] font-mono opacity-75 shrink-0">
+                  +{extraCount}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-300 line-clamp-2 mt-0.5 leading-snug">
+              {primaryAlert.message}
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setDismissedIds((prev) => new Set([...prev, primaryAlert.id]));
+            onDismissAlert?.(primaryAlert.id);
+          }}
+          className="p-1 text-slate-400 hover:text-slate-100 transition-colors rounded hover:bg-white/10 shrink-0 cursor-pointer"
+          title="Dismiss alert"
+          aria-label="Dismiss alert"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
     </div>
   );
 };

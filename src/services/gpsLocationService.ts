@@ -131,23 +131,33 @@ export function findNearbyRoutes(
     let closestStop: ObaStop | undefined;
     let closestStopDist = Infinity;
 
-    // Check distance to route shape points
-    for (const pt of def.shapePoints) {
-      const d = calculateDistanceMeters(userPos.lat, userPos.lng, pt.lat, pt.lng);
-      if (d < minDistance) {
-        minDistance = d;
+    // Check distance to route shape points (both directions if separated one-way streets exist)
+    const shapeSets = def.directionalShapePoints
+      ? [def.directionalShapePoints['0'], def.directionalShapePoints['1']]
+      : [def.shapePoints];
+    for (const pts of shapeSets) {
+      for (const pt of pts) {
+        const d = calculateDistanceMeters(userPos.lat, userPos.lng, pt.lat, pt.lng);
+        if (d < minDistance) {
+          minDistance = d;
+        }
       }
     }
 
-    // Check distance to designated bus stops
-    for (const stop of def.stops) {
-      const d = calculateDistanceMeters(userPos.lat, userPos.lng, stop.lat, stop.lon);
-      if (d < minDistance) {
-        minDistance = d;
-      }
-      if (d < closestStopDist) {
-        closestStopDist = d;
-        closestStop = stop;
+    // Check distance to designated bus stops (both directions if defined)
+    const stopSets = def.directionalStops
+      ? [def.directionalStops['0'], def.directionalStops['1']]
+      : [def.stops];
+    for (const stops of stopSets) {
+      for (const stop of stops) {
+        const d = calculateDistanceMeters(userPos.lat, userPos.lng, stop.lat, stop.lon);
+        if (d < minDistance) {
+          minDistance = d;
+        }
+        if (d < closestStopDist) {
+          closestStopDist = d;
+          closestStop = stop;
+        }
       }
     }
 

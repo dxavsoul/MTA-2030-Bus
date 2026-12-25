@@ -1,4 +1,4 @@
-import {
+import type {
   Building3DFootprint,
   LatLngPoint,
   MtaDepot,
@@ -13,7 +13,7 @@ import {
   SiriVehicleActivity,
   SiriVehicleMonitoringResponse,
 } from '../types/transit.ts';
-import { getPrecisionRouteShape } from './precisionRouteShapes.ts';
+import { getDirectionalRouteShapes, getPrecisionRouteShape } from './precisionRouteShapes.ts';
 import { isBuildingFootprintOnLand } from './nycLandmassCache.ts';
 
 export const NYC_CENTER: LatLngPoint = {
@@ -329,7 +329,9 @@ export const MTA_DEPOTS: MtaDepot[] = [
 export interface RouteCatalogDefinition {
   route: ObaRoute;
   shapePoints: LatLngPoint[];
+  directionalShapePoints?: { '0': LatLngPoint[]; '1': LatLngPoint[] };
   stops: ObaStop[];
+  directionalStops?: { '0': ObaStop[]; '1': ObaStop[] };
   headwayMinutes: number;
   runTimeMinutes: number;
   fleetSeeds: Array<{
@@ -1274,8 +1276,8 @@ export const ROUTE_CATALOG: RouteCatalogDefinition[] = [
     route: {
       id: 'MTA NYCT_B62',
       shortName: 'B62',
-      longName: 'Astoria 27th Ave & 2nd St - Downtown Brooklyn Boerum Pl',
-      description: '27th Ave & 2nd St (Astoria) → 27th Ave → 21st St (Astoria / Queensbridge / LIC) → Jackson Ave → 11th St → Pulaski Bridge → Manhattan Ave (Greenpoint) → Driggs Ave / Wythe Ave (Williamsburg) → Park Ave / Navy St (Navy Yard & DUMBO) → Boerum Pl (Downtown Brooklyn)',
+      longName: 'Downtown Brooklyn Smith St - Astoria 27th Ave',
+      description: 'Smith St & Livingston St (Downtown Brooklyn) → Jay St → Gold St / York St / Navy St → Park Ave (Navy Yard) → Classon/Kent/Bedford Ave (NB) & Driggs/Roebling/Williamsburg St W (SB) → Manhattan Ave (Greenpoint) → Pulaski Bridge → Jackson Ave → 21st St (LIC/Astoria) → 30th Ave → 8th St → 27th Ave & 2nd St (Astoria Houses)',
       type: 3,
       url: 'https://new.mta.info/schedules/bus',
       color: '065F46',
@@ -1288,189 +1290,257 @@ export const ROUTE_CATALOG: RouteCatalogDefinition[] = [
     headwayMinutes: 9,
     runTimeMinutes: 56,
     shapePoints: [
-      { lat: 40.775171, lng: -73.934819 },
-      { lat: 40.774550, lng: -73.932889 },
-      { lat: 40.774414, lng: -73.932465 },
-      { lat: 40.774200, lng: -73.931736 },
-      { lat: 40.774148, lng: -73.931578 },
-      { lat: 40.773605, lng: -73.929911 },
-      { lat: 40.773386, lng: -73.928991 },
-      { lat: 40.772890, lng: -73.927545 },
-      { lat: 40.772420, lng: -73.926269 },
-      { lat: 40.772290, lng: -73.926257 },
-      { lat: 40.772251, lng: -73.925934 },
-      { lat: 40.770082, lng: -73.927654 },
-      { lat: 40.769889, lng: -73.927807 },
-      { lat: 40.767783, lng: -73.929491 },
-      { lat: 40.766613, lng: -73.930429 },
-      { lat: 40.766091, lng: -73.930868 },
-      { lat: 40.765298, lng: -73.931631 },
-      { lat: 40.765085, lng: -73.931834 },
-      { lat: 40.763018, lng: -73.933798 },
-      { lat: 40.762826, lng: -73.933981 },
-      { lat: 40.761344, lng: -73.935396 },
-      { lat: 40.760519, lng: -73.936183 },
-      { lat: 40.759889, lng: -73.936787 },
-      { lat: 40.759605, lng: -73.937056 },
-      { lat: 40.757503, lng: -73.939097 },
-      { lat: 40.756487, lng: -73.940040 },
-      { lat: 40.754996, lng: -73.941469 },
-      { lat: 40.753943, lng: -73.942482 },
-      { lat: 40.752551, lng: -73.943823 },
-      { lat: 40.751111, lng: -73.945188 },
-      { lat: 40.750719, lng: -73.945586 },
-      { lat: 40.750593, lng: -73.945732 },
-      { lat: 40.749131, lng: -73.946996 },
-      { lat: 40.749051, lng: -73.947046 },
-      { lat: 40.748794, lng: -73.947135 },
-      { lat: 40.748113, lng: -73.947361 },
-      { lat: 40.746386, lng: -73.947938 },
-      { lat: 40.744700, lng: -73.948501 },
-      { lat: 40.744635, lng: -73.948651 },
-      { lat: 40.744045, lng: -73.949786 },
-      { lat: 40.743547, lng: -73.950714 },
-      { lat: 40.743659, lng: -73.951292 },
-      { lat: 40.743053, lng: -73.951439 },
-      { lat: 40.742709, lng: -73.951494 },
-      { lat: 40.739969, lng: -73.952415 },
-      { lat: 40.738315, lng: -73.952969 },
-      { lat: 40.738066, lng: -73.953033 },
-      { lat: 40.737951, lng: -73.953046 },
-      { lat: 40.737637, lng: -73.953034 },
-      { lat: 40.735313, lng: -73.952647 },
-      { lat: 40.734689, lng: -73.952512 },
-      { lat: 40.734465, lng: -73.954962 },
-      { lat: 40.732388, lng: -73.954620 },
-      { lat: 40.730340, lng: -73.954289 },
-      { lat: 40.730127, lng: -73.954228 },
-      { lat: 40.728825, lng: -73.953665 },
-      { lat: 40.727166, lng: -73.952724 },
-      { lat: 40.726817, lng: -73.952524 },
-      { lat: 40.725377, lng: -73.951703 },
-      { lat: 40.723772, lng: -73.950788 },
-      { lat: 40.722172, lng: -73.949871 },
-      { lat: 40.720376, lng: -73.952855 },
-      { lat: 40.718094, lng: -73.955301 },
-      { lat: 40.716986, lng: -73.956489 },
-      { lat: 40.715927, lng: -73.957626 },
-      { lat: 40.715374, lng: -73.958241 },
-      { lat: 40.714900, lng: -73.958728 },
-      { lat: 40.714211, lng: -73.959493 },
-      { lat: 40.713830, lng: -73.959863 },
-      { lat: 40.712031, lng: -73.960990 },
-      { lat: 40.710767, lng: -73.961792 },
-      { lat: 40.709996, lng: -73.962248 },
-      { lat: 40.709913, lng: -73.962278 },
-      { lat: 40.709407, lng: -73.960783 },
-      { lat: 40.707524, lng: -73.961144 },
-      { lat: 40.707685, lng: -73.962743 },
-      { lat: 40.707727, lng: -73.963284 },
-      { lat: 40.707555, lng: -73.964326 },
-      { lat: 40.707003, lng: -73.967280 },
-      { lat: 40.705089, lng: -73.966549 },
-      { lat: 40.704926, lng: -73.966429 },
-      { lat: 40.704769, lng: -73.966222 },
-      { lat: 40.703035, lng: -73.964293 },
-      { lat: 40.702588, lng: -73.962540 },
-      { lat: 40.702560, lng: -73.962472 },
-      { lat: 40.702453, lng: -73.962293 },
-      { lat: 40.701741, lng: -73.961507 },
-      { lat: 40.701668, lng: -73.961446 },
-      { lat: 40.700931, lng: -73.961864 },
-      { lat: 40.700084, lng: -73.962231 },
-      { lat: 40.699365, lng: -73.962463 },
-      { lat: 40.697911, lng: -73.962875 },
-      { lat: 40.697779, lng: -73.962933 },
-      { lat: 40.697382, lng: -73.963058 },
-      { lat: 40.697179, lng: -73.963148 },
-      { lat: 40.696996, lng: -73.963270 },
-      { lat: 40.696779, lng: -73.963471 },
-      { lat: 40.696597, lng: -73.963671 },
-      { lat: 40.696433, lng: -73.963895 },
-      { lat: 40.696313, lng: -73.964103 },
-      { lat: 40.696212, lng: -73.964322 },
-      { lat: 40.696042, lng: -73.964857 },
-      { lat: 40.695928, lng: -73.965462 },
-      { lat: 40.695989, lng: -73.967411 },
-      { lat: 40.696106, lng: -73.970548 },
-      { lat: 40.696146, lng: -73.971574 },
-      { lat: 40.696294, lng: -73.975438 },
-      { lat: 40.696442, lng: -73.978599 },
-      { lat: 40.696483, lng: -73.980390 },
-      { lat: 40.697441, lng: -73.980517 },
-      { lat: 40.698253, lng: -73.980562 },
-      { lat: 40.700596, lng: -73.980404 },
-      { lat: 40.700726, lng: -73.980410 },
-      { lat: 40.700870, lng: -73.980463 },
-      { lat: 40.701007, lng: -73.980560 },
-      { lat: 40.701162, lng: -73.980731 },
-      { lat: 40.701234, lng: -73.980863 },
-      { lat: 40.701294, lng: -73.981039 },
-      { lat: 40.701309, lng: -73.981212 },
-      { lat: 40.701362, lng: -73.982843 },
-      { lat: 40.701285, lng: -73.982926 },
-      { lat: 40.700780, lng: -73.982962 },
-      { lat: 40.699911, lng: -73.982995 },
-      { lat: 40.699848, lng: -73.982946 },
-      { lat: 40.699091, lng: -73.982958 },
-      { lat: 40.698376, lng: -73.983039 },
-      { lat: 40.696075, lng: -73.983215 },
-      { lat: 40.696147, lng: -73.985062 },
-      { lat: 40.696154, lng: -73.985846 },
-      { lat: 40.696210, lng: -73.987099 },
-      { lat: 40.693601, lng: -73.987224 },
-      { lat: 40.692858, lng: -73.987263 },
-      { lat: 40.691536, lng: -73.987326 },
-      { lat: 40.691385, lng: -73.987347 },
-      { lat: 40.690933, lng: -73.987615 },
-      { lat: 40.690599, lng: -73.987785 },
-      { lat: 40.689863, lng: -73.988286 },
-      { lat: 40.689936, lng: -73.988462 },
-      { lat: 40.690337, lng: -73.989659 },
-      { lat: 40.690898, lng: -73.989286 },
-      { lat: 40.690996, lng: -73.989238 },
+      { lat: 40.690720, lng: -73.987748 },
+      { lat: 40.691432, lng: -73.987329 },
+      { lat: 40.692952, lng: -73.987239 },
+      { lat: 40.696052, lng: -73.987139 },
+      { lat: 40.695902, lng: -73.983209 },
+      { lat: 40.697512, lng: -73.983119 },
+      { lat: 40.699382, lng: -73.982949 },
+      { lat: 40.701362, lng: -73.982849 },
+      { lat: 40.701332, lng: -73.981149 },
+      { lat: 40.701302, lng: -73.981009 },
+      { lat: 40.701252, lng: -73.980879 },
+      { lat: 40.701002, lng: -73.980559 },
+      { lat: 40.700782, lng: -73.980419 },
+      { lat: 40.700572, lng: -73.980389 },
+      { lat: 40.699922, lng: -73.980439 },
+      { lat: 40.699692, lng: -73.980489 },
+      { lat: 40.698242, lng: -73.980549 },
+      { lat: 40.697412, lng: -73.980519 },
+      { lat: 40.696482, lng: -73.980409 },
+      { lat: 40.696192, lng: -73.980339 },
+      { lat: 40.696162, lng: -73.978859 },
+      { lat: 40.695962, lng: -73.974509 },
+      { lat: 40.695672, lng: -73.966359 },
+      { lat: 40.695562, lng: -73.964749 },
+      { lat: 40.695572, lng: -73.964449 },
+      { lat: 40.696032, lng: -73.963029 },
+      { lat: 40.696182, lng: -73.961589 },
+      { lat: 40.697922, lng: -73.961959 },
+      { lat: 40.698752, lng: -73.961749 },
+      { lat: 40.698982, lng: -73.961659 },
+      { lat: 40.699162, lng: -73.961489 },
+      { lat: 40.699492, lng: -73.961069 },
+      { lat: 40.700462, lng: -73.962549 },
+      { lat: 40.701512, lng: -73.963849 },
+      { lat: 40.702462, lng: -73.962409 },
+      { lat: 40.702532, lng: -73.962559 },
+      { lat: 40.702962, lng: -73.964309 },
+      { lat: 40.703082, lng: -73.964459 },
+      { lat: 40.704912, lng: -73.966409 },
+      { lat: 40.705042, lng: -73.966509 },
+      { lat: 40.706992, lng: -73.967299 },
+      { lat: 40.707532, lng: -73.964319 },
+      { lat: 40.707702, lng: -73.963209 },
+      { lat: 40.707382, lng: -73.959969 },
+      { lat: 40.707962, lng: -73.959819 },
+      { lat: 40.708902, lng: -73.959229 },
+      { lat: 40.709092, lng: -73.959879 },
+      { lat: 40.709372, lng: -73.960619 },
+      { lat: 40.710202, lng: -73.963129 },
+      { lat: 40.710282, lng: -73.963879 },
+      { lat: 40.710542, lng: -73.963789 },
+      { lat: 40.714492, lng: -73.961299 },
+      { lat: 40.723472, lng: -73.951649 },
+      { lat: 40.723752, lng: -73.950769 },
+      { lat: 40.728112, lng: -73.953279 },
+      { lat: 40.729482, lng: -73.953959 },
+      { lat: 40.730182, lng: -73.954229 },
+      { lat: 40.730872, lng: -73.954389 },
+      { lat: 40.733732, lng: -73.954839 },
+      { lat: 40.733982, lng: -73.952169 },
+      { lat: 40.735392, lng: -73.952549 },
+      { lat: 40.737492, lng: -73.952879 },
+      { lat: 40.738012, lng: -73.952899 },
+      { lat: 40.738412, lng: -73.952809 },
+      { lat: 40.742692, lng: -73.951379 },
+      { lat: 40.742822, lng: -73.951279 },
+      { lat: 40.742882, lng: -73.951159 },
+      { lat: 40.743332, lng: -73.951059 },
+      { lat: 40.744642, lng: -73.948529 },
+      { lat: 40.748842, lng: -73.947119 },
+      { lat: 40.749082, lng: -73.947029 },
+      { lat: 40.749172, lng: -73.946959 },
+      { lat: 40.750652, lng: -73.945689 },
+      { lat: 40.752021, lng: -73.944308 },
+      { lat: 40.753982, lng: -73.942419 },
+      { lat: 40.759952, lng: -73.936809 },
+      { lat: 40.762822, lng: -73.933979 },
+      { lat: 40.766052, lng: -73.930869 },
+      { lat: 40.768232, lng: -73.929159 },
+      { lat: 40.769872, lng: -73.927789 },
+      { lat: 40.771452, lng: -73.931249 },
+      { lat: 40.772022, lng: -73.932179 },
+      { lat: 40.772172, lng: -73.932519 },
+      { lat: 40.772322, lng: -73.932719 },
+      { lat: 40.772402, lng: -73.932789 },
+      { lat: 40.772692, lng: -73.932679 },
+      { lat: 40.774212, lng: -73.931819 },
+      { lat: 40.774692, lng: -73.933399 },
+      { lat: 40.775272, lng: -73.935167 },
     ],
     stops: [
-      { id: 'MTA_306200', lat: 40.775171, lon: -73.934819, direction: 'E', name: '27 AV / 2 ST (ASTORIA - HALLETTS PT TERMINAL)', code: '306200', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306225', lat: 40.774550, lon: -73.932889, direction: 'E', name: '27 AV / 4 ST (ASTORIA HOUSES)', code: '306225', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306226', lat: 40.774148, lon: -73.931578, direction: 'E', name: '27 AV / 8 ST (ASTORIA)', code: '306226', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306233', lat: 40.773386, lon: -73.928991, direction: 'E', name: '27 AV / 14 ST (ASTORIA)', code: '306233', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306234', lat: 40.772251, lon: -73.925934, direction: 'S', name: '21 ST / ASTORIA BLVD (ASTORIA)', code: '306234', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306227', lat: 40.769889, lon: -73.927807, direction: 'S', name: '21 ST / 30 AV (MOUNT SINAI QUEENS)', code: '306227', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306235', lat: 40.767783, lon: -73.929491, direction: 'S', name: '21 ST / 31 AV (ASTORIA)', code: '306235', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306228', lat: 40.765298, lon: -73.931631, direction: 'S', name: '21 ST / BROADWAY (ASTORIA)', code: '306228', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306236', lat: 40.762826, lon: -73.933981, direction: 'S', name: '21 ST / 34 AV (RAVENSWOOD)', code: '306236', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306229', lat: 40.761344, lon: -73.935396, direction: 'S', name: '21 ST / 35 AV (RAVENSWOOD)', code: '306229', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306237', lat: 40.759889, lon: -73.936787, direction: 'S', name: '21 ST / 36 AV (RAVENSWOOD)', code: '306237', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306230', lat: 40.757503, lon: -73.939097, direction: 'S', name: '21 ST / 38 AV (LONG ISLAND CITY)', code: '306230', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306238', lat: 40.754996, lon: -73.941469, direction: 'S', name: '21 ST / 40 AV (21 ST-QUEENSBRIDGE F SUBWAY)', code: '306238', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306231', lat: 40.753943, lon: -73.942482, direction: 'S', name: '21 ST / 41 AV (QUEENSBRIDGE HOUSES)', code: '306231', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306224', lat: 40.751111, lon: -73.945188, direction: 'S', name: '21 ST / QUEENS PLAZA SOUTH (LIC E/M/R/7/N/W)', code: '306224', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306232', lat: 40.748113, lon: -73.947361, direction: 'S', name: '21 ST / 44 DR (COURT SQ WEST)', code: '306232', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306223', lat: 40.744700, lon: -73.948501, direction: 'S', name: '21 ST / JACKSON AV (COURT SQ-23 ST SUBWAY)', code: '306223', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306221', lat: 40.743659, lon: -73.951292, direction: 'S', name: '11 ST / 48 AV (HUNTERS POINT AV 7 / LIRR)', code: '306221', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306220', lat: 40.737637, lon: -73.953034, direction: 'S', name: 'MCGUINNESS BLVD / BOX ST (PULASKI BRIDGE)', code: '306220', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306219', lat: 40.734465, lon: -73.954962, direction: 'S', name: 'MANHATTAN AV / FREEMAN ST (GREENPOINT)', code: '306219', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306218', lat: 40.730127, lon: -73.954228, direction: 'S', name: 'MANHATTAN AV / GREENPOINT AV (GREENPOINT AV G)', code: '306218', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306217', lat: 40.726817, lon: -73.952524, direction: 'S', name: 'MANHATTAN AV / MESEROLE AV (GREENPOINT)', code: '306217', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306216', lat: 40.723772, lon: -73.950788, direction: 'S', name: 'MANHATTAN AV / NASSAU AV (NASSAU AV G SUBWAY)', code: '306216', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306215', lat: 40.720376, lon: -73.952855, direction: 'S', name: 'DRIGGS AV / LORIMER ST (MCCARREN PARK)', code: '306215', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306214', lat: 40.716986, lon: -73.956489, direction: 'S', name: 'DRIGGS AV / N 7 ST (BEDFORD AV L SUBWAY)', code: '306214', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306213', lat: 40.714211, lon: -73.959493, direction: 'S', name: 'DRIGGS AV / METROPOLITAN AV (WILLIAMSBURG)', code: '306213', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306212', lat: 40.712031, lon: -73.960990, direction: 'S', name: 'DRIGGS AV / GRAND ST (WILLIAMSBURG)', code: '306212', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306211', lat: 40.709407, lon: -73.960783, direction: 'S', name: 'BROADWAY / ROEBLING ST (WILLIAMSBURG BRIDGE PLAZA)', code: '306211', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306210', lat: 40.707555, lon: -73.964326, direction: 'W', name: 'DIVISION AV / BEDFORD AV (SOUTH WILLIAMSBURG)', code: '306210', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306209', lat: 40.703035, lon: -73.964293, direction: 'S', name: 'WYTHE AV / KEAP ST (SOUTH WILLIAMSBURG)', code: '306209', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306208', lat: 40.697911, lon: -73.962875, direction: 'S', name: 'WILLIAMSBURG ST W / FLUSHING AV (WALLABOUT)', code: '306208', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306207', lat: 40.695928, lon: -73.965462, direction: 'W', name: 'PARK AV / CLASSON AV (WALLABOUT)', code: '306207', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306206', lat: 40.696106, lon: -73.970548, direction: 'W', name: 'PARK AV / VANDERBILT AV (NAVY YARD)', code: '306206', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306205', lat: 40.698253, lon: -73.980562, direction: 'N', name: 'NAVY ST / FLUSHING AV (NAVY YARD SANDS ST GATE)', code: '306205', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306239', lat: 40.701362, lon: -73.982843, direction: 'W', name: 'YORK ST / GOLD ST (DUMBO - VINEGAR HILL F SUBWAY)', code: '306239', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306204', lat: 40.696075, lon: -73.983215, direction: 'W', name: 'TILLARY ST / GOLD ST (DOWNTOWN BROOKLYN)', code: '306204', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306203', lat: 40.696210, lon: -73.987099, direction: 'S', name: 'JAY ST / TILLARY ST (METROTECH NORTH)', code: '306203', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306202', lat: 40.692858, lon: -73.987263, direction: 'S', name: 'JAY ST / WILLOUGHBY ST (JAY ST-METROTECH A/C/F/R)', code: '306202', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
-      { id: 'MTA_306201', lat: 40.690996, lon: -73.989238, direction: 'N', name: 'BOERUM PL / LIVINGSTON ST (DOWNTOWN BROOKLYN)', code: '306201', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_308277', lat: 40.690703, lon: -73.987700, direction: 'N', name: 'SMITH ST / LIVINGSTON ST (DOWNTOWN BROOKLYN)', code: '308277', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306960', lat: 40.691711, lon: -73.987250, direction: 'N', name: 'JAY ST / FULTON ST (JAY ST-METROTECH A/C/F/R)', code: '306960', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_307493', lat: 40.695976, lon: -73.986768, direction: 'E', name: 'TILLARY ST / JAY ST (METROTECH NORTH)', code: '307493', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_307998', lat: 40.696427, lon: -73.983131, direction: 'N', name: 'GOLD ST / TILLARY ST (DOWNTOWN BROOKLYN)', code: '307998', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_307039', lat: 40.700329, lon: -73.982855, direction: 'N', name: 'GOLD ST / SANDS ST (VINEGAR HILL)', code: '307039', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306952', lat: 40.701307, lon: -73.982436, direction: 'E', name: 'YORK ST / GOLD ST (DUMBO - YORK ST F)', code: '306952', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306801', lat: 40.699360, lon: -73.980590, direction: 'S', name: 'NAVY ST / SANDS ST (BROOKLYN NAVY YARD)', code: '306801', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_307943', lat: 40.697910, lon: -73.980641, direction: 'S', name: 'NAVY ST / NASSAU ST (NAVY YARD)', code: '307943', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306953', lat: 40.696137, lon: -73.979899, direction: 'E', name: 'PARK AV / NAVY ST (FORT GREENE)', code: '306953', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306813', lat: 40.695977, lon: -73.975939, direction: 'E', name: 'PARK AV / NORTH PORTLAND AV (NAVY YARD)', code: '306813', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306755', lat: 40.695867, lon: -73.972961, direction: 'E', name: 'PARK AV / CARLTON AV (NAVY YARD)', code: '306755', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306757', lat: 40.695759, lon: -73.969919, direction: 'E', name: 'PARK AV / VANDERBILT AV (NAVY YARD)', code: '306757', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306759', lat: 40.695652, lon: -73.966898, direction: 'E', name: 'PARK AV / WASHINGTON AV (CLINTON HILL)', code: '306759', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306760', lat: 40.695557, lon: -73.964969, direction: 'E', name: 'PARK AV / RYERSON ST (WALLABOUT)', code: '306760', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306762', lat: 40.696521, lon: -73.961600, direction: 'N', name: 'CLASSON AV / PARK AV (WALLABOUT)', code: '306762', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_303813', lat: 40.698573, lon: -73.961729, direction: 'N', name: 'CLASSON AV / FLUSHING AV (WALLABOUT)', code: '303813', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306763', lat: 40.700176, lon: -73.962071, direction: 'N', name: 'KENT AV / WILLIAMSBURG ST EAST', code: '306763', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_308048', lat: 40.701222, lon: -73.963400, direction: 'N', name: 'KENT AV / HOOPER ST (SOUTH WILLIAMSBURG)', code: '308048', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306765', lat: 40.702632, lon: -73.962800, direction: 'N', name: 'WYTHE AV / KEAP ST (SOUTH WILLIAMSBURG)', code: '306765', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_305139', lat: 40.703388, lon: -73.964695, direction: 'N', name: 'WYTHE AV / ROSS ST (SOUTH WILLIAMSBURG)', code: '305139', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_305140', lat: 40.705168, lon: -73.966508, direction: 'N', name: 'WYTHE AV / CLYMER ST (SOUTH WILLIAMSBURG)', code: '305140', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_305141', lat: 40.707160, lon: -73.965980, direction: 'E', name: 'DIVISION AV / BERRY ST (SOUTH WILLIAMSBURG)', code: '305141', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_308599', lat: 40.707504, lon: -73.961751, direction: 'E', name: 'DIVISION AV / LEE AV (SOUTH WILLIAMSBURG)', code: '308599', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_308600', lat: 40.707619, lon: -73.959851, direction: 'N', name: 'HAVEMEYER ST / DIVISION AV', code: '308600', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_302294', lat: 40.709362, lon: -73.960501, direction: 'W', name: 'BROADWAY / ROEBLING ST (WILLIAMSBURG BRIDGE PLAZA)', code: '302294', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_302297', lat: 40.710730, lon: -73.963616, direction: 'N', name: 'BEDFORD AV / BROADWAY (WILLIAMSBURG)', code: '302297', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_302298', lat: 40.712146, lon: -73.962724, direction: 'N', name: 'BEDFORD AV / S 4 ST (WILLIAMSBURG)', code: '302298', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_302299', lat: 40.713523, lon: -73.961861, direction: 'N', name: 'BEDFORD AV / S 2 ST (WILLIAMSBURG)', code: '302299', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306806', lat: 40.714721, lon: -73.961019, direction: 'N', name: 'BEDFORD AV / GRAND ST (WILLIAMSBURG)', code: '306806', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_307616', lat: 40.715782, lon: -73.959844, direction: 'N', name: 'BEDFORD AV / N 3 ST (WILLIAMSBURG)', code: '307616', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306808', lat: 40.716917, lon: -73.958627, direction: 'N', name: 'BEDFORD AV / N 5 ST (BEDFORD AV L SUBWAY)', code: '306808', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_308837', lat: 40.718383, lon: -73.957057, direction: 'N', name: 'BEDFORD AV / N 8 ST (WILLIAMSBURG)', code: '308837', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_306810', lat: 40.719151, lon: -73.956234, direction: 'N', name: 'BEDFORD AV / N 9 ST (WILLIAMSBURG)', code: '306810', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_307578', lat: 40.720221, lon: -73.955083, direction: 'N', name: 'BEDFORD AV / N 11 ST (MCCARREN PARK)', code: '307578', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_308853', lat: 40.723668, lon: -73.950877, direction: 'N', name: 'NASSAU AV / MANHATTAN AV (NASSAU AV G SUBWAY)', code: '308853', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_305155', lat: 40.725769, lon: -73.951846, direction: 'N', name: 'MANHATTAN AV / NORMAN AV (GREENPOINT)', code: '305155', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_305156', lat: 40.727417, lon: -73.952790, direction: 'N', name: 'MANHATTAN AV / MESEROLE AV (GREENPOINT)', code: '305156', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_305157', lat: 40.728435, lon: -73.953370, direction: 'N', name: 'MANHATTAN AV / CALYER ST (GREENPOINT)', code: '305157', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_305159', lat: 40.730535, lon: -73.954220, direction: 'N', name: 'MANHATTAN AV / GREENPOINT AV (GREENPOINT AV G)', code: '305159', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_308186', lat: 40.732637, lon: -73.954599, direction: 'N', name: 'MANHATTAN AV / INDIA ST (GREENPOINT)', code: '308186', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_308674', lat: 40.733700, lon: -73.954622, direction: 'E', name: 'GREEN ST / MANHATTAN AV (GREENPOINT)', code: '308674', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_305162', lat: 40.734565, lon: -73.952273, direction: 'N', name: 'MCGUINNESS BLVD / FREEMAN ST (PULASKI BRIDGE)', code: '305162', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_503963', lat: 40.743667, lon: -73.950278, direction: 'N', name: 'JACKSON AV / 11 ST (HUNTERS POINT AV 7 / LIRR)', code: '503963', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_505530', lat: 40.748250, lon: -73.947210, direction: 'N', name: '21 ST / 44 DR (COURT SQ WEST)', code: '505530', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_550658', lat: 40.751962, lon: -73.944204, direction: 'N', name: '21 ST / QUEENS PLZ SOUTH (LIC E/M/R/7/N/W)', code: '550658', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_550670', lat: 40.754086, lon: -73.942186, direction: 'N', name: '21 ST / 41 AV (21 ST-QUEENSBRIDGE F)', code: '550670', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_505413', lat: 40.757715, lon: -73.938786, direction: 'N', name: '21 ST / 38 AV (LONG ISLAND CITY)', code: '505413', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_550680', lat: 40.761199, lon: -73.935385, direction: 'N', name: '21 ST / 35 AV (RAVENSWOOD)', code: '550680', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_553040', lat: 40.765429, lon: -73.931349, direction: 'N', name: '21 ST / BROADWAY (ASTORIA)', code: '553040', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_550523', lat: 40.770126, lon: -73.928178, direction: 'W', name: '30 AV / 21 ST (ASTORIA)', code: '550523', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_552988', lat: 40.772953, lon: -73.932424, direction: 'N', name: '8 ST / ASTORIA BLVD (ASTORIA)', code: '552988', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      { id: 'MTA_553049', lat: 40.775350, lon: -73.935122, direction: 'W', name: '27 AV / 2 ST (ASTORIA HOUSES TERMINAL)', code: '553049', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
     ],
+    directionalStops: {
+      '0': [
+        { id: 'MTA_308277', lat: 40.690703, lon: -73.987700, direction: 'N', name: 'SMITH ST / LIVINGSTON ST (DOWNTOWN BROOKLYN)', code: '308277', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306960', lat: 40.691711, lon: -73.987250, direction: 'N', name: 'JAY ST / FULTON ST (JAY ST-METROTECH A/C/F/R)', code: '306960', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_307493', lat: 40.695976, lon: -73.986768, direction: 'E', name: 'TILLARY ST / JAY ST (METROTECH NORTH)', code: '307493', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_307998', lat: 40.696427, lon: -73.983131, direction: 'N', name: 'GOLD ST / TILLARY ST (DOWNTOWN BROOKLYN)', code: '307998', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_307039', lat: 40.700329, lon: -73.982855, direction: 'N', name: 'GOLD ST / SANDS ST (VINEGAR HILL)', code: '307039', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306952', lat: 40.701307, lon: -73.982436, direction: 'E', name: 'YORK ST / GOLD ST (DUMBO - YORK ST F)', code: '306952', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306801', lat: 40.699360, lon: -73.980590, direction: 'S', name: 'NAVY ST / SANDS ST (BROOKLYN NAVY YARD)', code: '306801', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_307943', lat: 40.697910, lon: -73.980641, direction: 'S', name: 'NAVY ST / NASSAU ST (NAVY YARD)', code: '307943', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306953', lat: 40.696137, lon: -73.979899, direction: 'E', name: 'PARK AV / NAVY ST (FORT GREENE)', code: '306953', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306813', lat: 40.695977, lon: -73.975939, direction: 'E', name: 'PARK AV / NORTH PORTLAND AV (NAVY YARD)', code: '306813', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306755', lat: 40.695867, lon: -73.972961, direction: 'E', name: 'PARK AV / CARLTON AV (NAVY YARD)', code: '306755', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306757', lat: 40.695759, lon: -73.969919, direction: 'E', name: 'PARK AV / VANDERBILT AV (NAVY YARD)', code: '306757', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306759', lat: 40.695652, lon: -73.966898, direction: 'E', name: 'PARK AV / WASHINGTON AV (CLINTON HILL)', code: '306759', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306760', lat: 40.695557, lon: -73.964969, direction: 'E', name: 'PARK AV / RYERSON ST (WALLABOUT)', code: '306760', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306762', lat: 40.696521, lon: -73.961600, direction: 'N', name: 'CLASSON AV / PARK AV (WALLABOUT)', code: '306762', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_303813', lat: 40.698573, lon: -73.961729, direction: 'N', name: 'CLASSON AV / FLUSHING AV (WALLABOUT)', code: '303813', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306763', lat: 40.700176, lon: -73.962071, direction: 'N', name: 'KENT AV / WILLIAMSBURG ST EAST', code: '306763', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308048', lat: 40.701222, lon: -73.963400, direction: 'N', name: 'KENT AV / HOOPER ST (SOUTH WILLIAMSBURG)', code: '308048', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306765', lat: 40.702632, lon: -73.962800, direction: 'N', name: 'WYTHE AV / KEAP ST (SOUTH WILLIAMSBURG)', code: '306765', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305139', lat: 40.703388, lon: -73.964695, direction: 'N', name: 'WYTHE AV / ROSS ST (SOUTH WILLIAMSBURG)', code: '305139', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305140', lat: 40.705168, lon: -73.966508, direction: 'N', name: 'WYTHE AV / CLYMER ST (SOUTH WILLIAMSBURG)', code: '305140', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305141', lat: 40.707160, lon: -73.965980, direction: 'E', name: 'DIVISION AV / BERRY ST (SOUTH WILLIAMSBURG)', code: '305141', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308599', lat: 40.707504, lon: -73.961751, direction: 'E', name: 'DIVISION AV / LEE AV (SOUTH WILLIAMSBURG)', code: '308599', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308600', lat: 40.707619, lon: -73.959851, direction: 'N', name: 'HAVEMEYER ST / DIVISION AV', code: '308600', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_302294', lat: 40.709362, lon: -73.960501, direction: 'W', name: 'BROADWAY / ROEBLING ST (WILLIAMSBURG BRIDGE PLAZA)', code: '302294', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_302297', lat: 40.710730, lon: -73.963616, direction: 'N', name: 'BEDFORD AV / BROADWAY (WILLIAMSBURG)', code: '302297', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_302298', lat: 40.712146, lon: -73.962724, direction: 'N', name: 'BEDFORD AV / S 4 ST (WILLIAMSBURG)', code: '302298', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_302299', lat: 40.713523, lon: -73.961861, direction: 'N', name: 'BEDFORD AV / S 2 ST (WILLIAMSBURG)', code: '302299', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306806', lat: 40.714721, lon: -73.961019, direction: 'N', name: 'BEDFORD AV / GRAND ST (WILLIAMSBURG)', code: '306806', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_307616', lat: 40.715782, lon: -73.959844, direction: 'N', name: 'BEDFORD AV / N 3 ST (WILLIAMSBURG)', code: '307616', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306808', lat: 40.716917, lon: -73.958627, direction: 'N', name: 'BEDFORD AV / N 5 ST (BEDFORD AV L SUBWAY)', code: '306808', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308837', lat: 40.718383, lon: -73.957057, direction: 'N', name: 'BEDFORD AV / N 8 ST (WILLIAMSBURG)', code: '308837', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306810', lat: 40.719151, lon: -73.956234, direction: 'N', name: 'BEDFORD AV / N 9 ST (WILLIAMSBURG)', code: '306810', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_307578', lat: 40.720221, lon: -73.955083, direction: 'N', name: 'BEDFORD AV / N 11 ST (MCCARREN PARK)', code: '307578', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308853', lat: 40.723668, lon: -73.950877, direction: 'N', name: 'NASSAU AV / MANHATTAN AV (NASSAU AV G SUBWAY)', code: '308853', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305155', lat: 40.725769, lon: -73.951846, direction: 'N', name: 'MANHATTAN AV / NORMAN AV (GREENPOINT)', code: '305155', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305156', lat: 40.727417, lon: -73.952790, direction: 'N', name: 'MANHATTAN AV / MESEROLE AV (GREENPOINT)', code: '305156', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305157', lat: 40.728435, lon: -73.953370, direction: 'N', name: 'MANHATTAN AV / CALYER ST (GREENPOINT)', code: '305157', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305159', lat: 40.730535, lon: -73.954220, direction: 'N', name: 'MANHATTAN AV / GREENPOINT AV (GREENPOINT AV G)', code: '305159', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308186', lat: 40.732637, lon: -73.954599, direction: 'N', name: 'MANHATTAN AV / INDIA ST (GREENPOINT)', code: '308186', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308674', lat: 40.733700, lon: -73.954622, direction: 'E', name: 'GREEN ST / MANHATTAN AV (GREENPOINT)', code: '308674', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305162', lat: 40.734565, lon: -73.952273, direction: 'N', name: 'MCGUINNESS BLVD / FREEMAN ST (PULASKI BRIDGE)', code: '305162', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_503963', lat: 40.743667, lon: -73.950278, direction: 'N', name: 'JACKSON AV / 11 ST (HUNTERS POINT AV 7 / LIRR)', code: '503963', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_505530', lat: 40.748250, lon: -73.947210, direction: 'N', name: '21 ST / 44 DR (COURT SQ WEST)', code: '505530', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_550658', lat: 40.751962, lon: -73.944204, direction: 'N', name: '21 ST / QUEENS PLZ SOUTH (LIC E/M/R/7/N/W)', code: '550658', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_550670', lat: 40.754086, lon: -73.942186, direction: 'N', name: '21 ST / 41 AV (21 ST-QUEENSBRIDGE F)', code: '550670', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_505413', lat: 40.757715, lon: -73.938786, direction: 'N', name: '21 ST / 38 AV (LONG ISLAND CITY)', code: '505413', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_550680', lat: 40.761199, lon: -73.935385, direction: 'N', name: '21 ST / 35 AV (RAVENSWOOD)', code: '550680', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_553040', lat: 40.765429, lon: -73.931349, direction: 'N', name: '21 ST / BROADWAY (ASTORIA)', code: '553040', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_550523', lat: 40.770126, lon: -73.928178, direction: 'W', name: '30 AV / 21 ST (ASTORIA)', code: '550523', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_552988', lat: 40.772953, lon: -73.932424, direction: 'N', name: '8 ST / ASTORIA BLVD (ASTORIA)', code: '552988', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_553049', lat: 40.775350, lon: -73.935122, direction: 'W', name: '27 AV / 2 ST (ASTORIA HOUSES TERMINAL)', code: '553049', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      ],
+      '1': [
+        { id: 'MTA_553050', lat: 40.775136, lon: -73.934985, direction: 'E', name: '27 AV / 2 ST (ASTORIA HOUSES TERMINAL)', code: '553050', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_552987', lat: 40.772756, lon: -73.932703, direction: 'S', name: '8 ST / ASTORIA BLVD (ASTORIA)', code: '552987', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_550689', lat: 40.769676, lon: -73.928113, direction: 'S', name: '21 ST / 30 AV (ASTORIA)', code: '550689', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_550685', lat: 40.765371, lon: -73.931688, direction: 'S', name: '21 ST / BROADWAY (ASTORIA)', code: '550685', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_550681', lat: 40.761117, lon: -73.935761, direction: 'S', name: '21 ST / 35 AV (RAVENSWOOD)', code: '550681', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_505412', lat: 40.757004, lon: -73.939750, direction: 'S', name: '21 ST / 38 AV (LONG ISLAND CITY)', code: '505412', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_550671', lat: 40.754176, lon: -73.942286, direction: 'S', name: '21 ST / 41 AV (21 ST-QUEENSBRIDGE F)', code: '550671', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_505511', lat: 40.751786, lon: -73.944731, direction: 'S', name: '21 ST / QUEENS PLAZA SOUTH (LIC E/M/R/7/N/W)', code: '505511', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_551923', lat: 40.747794, lon: -73.947564, direction: 'S', name: '21 ST / 44 DR (COURT SQ WEST)', code: '551923', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_504416', lat: 40.744393, lon: -73.949152, direction: 'S', name: 'JACKSON AV / 47 AV (COURT SQ-23 ST)', code: '504416', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305166', lat: 40.734736, lon: -73.952529, direction: 'S', name: 'MCGUINNESS BLVD / FREEMAN ST (PULASKI BRIDGE)', code: '305166', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305167', lat: 40.734065, lon: -73.954997, direction: 'S', name: 'MANHATTAN AV / FREEMAN ST (GREENPOINT)', code: '305167', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308188', lat: 40.732402, lon: -73.954724, direction: 'S', name: 'MANHATTAN AV / INDIA ST (GREENPOINT)', code: '308188', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305170', lat: 40.729832, lon: -73.954159, direction: 'S', name: 'MANHATTAN AV / GREENPOINT AV (GREENPOINT AV G)', code: '305170', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305171', lat: 40.727818, lon: -73.953172, direction: 'S', name: 'MANHATTAN AV / CALYER ST (GREENPOINT)', code: '305171', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305172', lat: 40.726763, lon: -73.952574, direction: 'S', name: 'MANHATTAN AV / MESEROLE AV (GREENPOINT)', code: '305172', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305173', lat: 40.725111, lon: -73.951630, direction: 'S', name: 'MANHATTAN AV / NORMAN AV (GREENPOINT)', code: '305173', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305174', lat: 40.723452, lon: -73.950693, direction: 'S', name: 'MANHATTAN AV / NASSAU AV (NASSAU AV G SUBWAY)', code: '305174', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305175', lat: 40.722292, lon: -73.950016, direction: 'S', name: 'MANHATTAN AV / DRIGGS AV (MCCARREN PARK)', code: '305175', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305177', lat: 40.720497, lon: -73.952610, direction: 'S', name: 'DRIGGS AV / UNION AV (MCCARREN PARK)', code: '305177', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305179', lat: 40.719035, lon: -73.954376, direction: 'S', name: 'DRIGGS AV / N 11 ST (WILLIAMSBURG)', code: '305179', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_307798', lat: 40.717935, lon: -73.955549, direction: 'S', name: 'DRIGGS AV / N 9 ST (WILLIAMSBURG)', code: '307798', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305181', lat: 40.716878, lon: -73.956671, direction: 'S', name: 'DRIGGS AV / N 7 ST (BEDFORD AV L SUBWAY)', code: '305181', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305182', lat: 40.715175, lon: -73.958516, direction: 'S', name: 'DRIGGS AV / N 4 ST (WILLIAMSBURG)', code: '305182', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305183', lat: 40.713630, lon: -73.960050, direction: 'S', name: 'DRIGGS AV / GRAND ST (WILLIAMSBURG)', code: '305183', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_304940', lat: 40.712461, lon: -73.960787, direction: 'S', name: 'DRIGGS AV / S 2 ST (WILLIAMSBURG)', code: '304940', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305185', lat: 40.711100, lon: -73.961653, direction: 'S', name: 'DRIGGS AV / S 4 ST (WILLIAMSBURG)', code: '305185', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305186', lat: 40.710029, lon: -73.962321, direction: 'S', name: 'DRIGGS AV / BROADWAY (WILLIAMSBURG)', code: '305186', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308601', lat: 40.708983, lon: -73.960945, direction: 'S', name: 'ROEBLING ST / S 8 ST (WILLIAMSBURG BRIDGE PLAZA)', code: '308601', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308602', lat: 40.707708, lon: -73.962213, direction: 'W', name: 'DIVISION AV / DRIGGS AV (SOUTH WILLIAMSBURG)', code: '308602', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308603', lat: 40.707243, lon: -73.966206, direction: 'W', name: 'DIVISION AV / BERRY ST (SOUTH WILLIAMSBURG)', code: '308603', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305191', lat: 40.704836, lon: -73.966339, direction: 'S', name: 'WYTHE AV / CLYMER ST (SOUTH WILLIAMSBURG)', code: '305191', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_305192', lat: 40.702869, lon: -73.964078, direction: 'S', name: 'WYTHE AV / ROSS ST (SOUTH WILLIAMSBURG)', code: '305192', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306948', lat: 40.701688, lon: -73.961608, direction: 'S', name: 'WYTHE AV / WILLIAMSBURG ST WEST', code: '306948', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308594', lat: 40.700323, lon: -73.962197, direction: 'S', name: 'WILLIAMSBURG ST W / KENT AV (WALLABOUT)', code: '308594', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306954', lat: 40.695983, lon: -73.965359, direction: 'W', name: 'PARK AV / RYERSON ST (WALLABOUT)', code: '306954', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306777', lat: 40.696052, lon: -73.967854, direction: 'W', name: 'PARK AV / WASHINGTON AV (CLINTON HILL)', code: '306777', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306778', lat: 40.696165, lon: -73.970883, direction: 'W', name: 'PARK AV / VANDERBILT AV (NAVY YARD)', code: '306778', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306779', lat: 40.696279, lon: -73.973902, direction: 'W', name: 'PARK AV / CARLTON AV (NAVY YARD)', code: '306779', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306814', lat: 40.696406, lon: -73.976880, direction: 'W', name: 'PARK AV / NORTH PORTLAND AV (NAVY YARD)', code: '306814', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308958', lat: 40.696523, lon: -73.980231, direction: 'N', name: 'PARK AV / NAVY ST (FORT GREENE)', code: '308958', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_308828', lat: 40.699805, lon: -73.980403, direction: 'N', name: 'NAVY ST / SANDS ST (BROOKLYN NAVY YARD)', code: '308828', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306834', lat: 40.701369, lon: -73.981239, direction: 'W', name: 'YORK ST / NAVY ST (VINEGAR HILL)', code: '306834', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306796', lat: 40.701066, lon: -73.982897, direction: 'S', name: 'GOLD ST / YORK ST (DUMBO - YORK ST F)', code: '306796', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_307995', lat: 40.699462, lon: -73.983031, direction: 'S', name: 'GOLD ST / SANDS ST (VINEGAR HILL)', code: '307995', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_307996', lat: 40.696228, lon: -73.983279, direction: 'W', name: 'GOLD ST / TILLARY ST (DOWNTOWN BROOKLYN)', code: '307996', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_307426', lat: 40.695699, lon: -73.987196, direction: 'S', name: 'JAY ST / TILLARY ST (METROTECH NORTH)', code: '307426', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_302445', lat: 40.692314, lon: -73.987319, direction: 'S', name: 'JAY ST / WILLOUGHBY ST (JAY ST-METROTECH A/C/F/R)', code: '302445', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+        { id: 'MTA_306798', lat: 40.690609, lon: -73.987879, direction: 'S', name: 'SMITH ST / LIVINGSTON ST (DOWNTOWN BROOKLYN)', code: '306798', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B62'] },
+      ],
+    },
     fleetSeeds: [
       { vehicleNumber: '7331', direction: '1', initialOffset: 0.19, coachType: 'Standard 40ft Hybrid', baseSpeedMph: 14.8, adherenceSeconds: 0, passengerLoad: 46, capacity: 75, blockSuffix: 'B62-01' },
       { vehicleNumber: '7339', direction: '0', initialOffset: 0.44, coachType: 'Standard 40ft Hybrid', baseSpeedMph: 15.1, adherenceSeconds: 10, passengerLoad: 39, capacity: 75, blockSuffix: 'B62-03' },
@@ -2446,6 +2516,7 @@ export const ROUTE_CATALOG: RouteCatalogDefinition[] = [
 // Initialize high-precision, street-aligned polyline shapes for all routes
 for (const entry of ROUTE_CATALOG) {
   entry.shapePoints = getPrecisionRouteShape(entry.route.id, entry.shapePoints);
+  entry.directionalShapePoints = getDirectionalRouteShapes(entry.route.id);
 }
 
 export interface RouteDirectionWayInfo {
@@ -2497,12 +2568,17 @@ export function getRouteDirectionBreakdown(
     (r) => r.route.id === routeId || r.route.shortName === routeId
   );
 
-  const firstStopName = def?.stops[0]?.name || 'Origin Terminal';
-  const lastStopName = def?.stops[def.stops.length - 1]?.name || 'Destination Terminal';
+  const way0Stops = def?.directionalStops?.['0'] || def?.stops || [];
+  const way1Stops = def?.directionalStops?.['1'] || (def?.stops ? [...def.stops].reverse() : []);
+
+  const way0OriginName = way0Stops[0]?.name || 'Origin Terminal';
+  const way0DestName = way0Stops[way0Stops.length - 1]?.name || 'Destination Terminal';
+  const way1OriginName = way1Stops[0]?.name || way0DestName;
+  const way1DestName = way1Stops[way1Stops.length - 1]?.name || way0OriginName;
 
   // In generateSiriVehicleMonitoringPayload:
-  // direction '0' (reverse = false) travels from stops[0] -> stops[last]
-  // direction '1' (reverse = true) travels from stops[last] -> stops[0]
+  // direction '0' travels along way0Stops[0] -> way0Stops[last]
+  // direction '1' travels along way1Stops[0] -> way1Stops[last]
   const routeActivities = activities.filter((a) => {
     const mvj = a.MonitoredVehicleJourney;
     if (!def) {
@@ -2518,9 +2594,6 @@ export function getRouteDirectionBreakdown(
     (a) => String(a.MonitoredVehicleJourney.DirectionRef) !== '0'
   );
 
-  const shortFirst = formatShortTerminalName(firstStopName, 'Origin');
-  const shortLast = formatShortTerminalName(lastStopName, 'Terminus');
-
   return {
     routeId: def?.route.id || routeId,
     shortName: def?.route.shortName || routeId.replace('MTA NYCT_', ''),
@@ -2528,10 +2601,10 @@ export function getRouteDirectionBreakdown(
     way0: {
       directionRef: '0',
       wayLabel: 'Way 1 · Dir 0',
-      originStopName: firstStopName,
-      destinationStopName: lastStopName,
-      shortOrigin: shortFirst,
-      shortDestination: shortLast,
+      originStopName: way0OriginName,
+      destinationStopName: way0DestName,
+      shortOrigin: formatShortTerminalName(way0OriginName, 'Origin'),
+      shortDestination: formatShortTerminalName(way0DestName, 'Terminus'),
       count: way0Vehicles.length,
       vehicles: way0Vehicles,
       coachNumbers: way0Vehicles.map((v) =>
@@ -2541,10 +2614,10 @@ export function getRouteDirectionBreakdown(
     way1: {
       directionRef: '1',
       wayLabel: 'Way 2 · Dir 1',
-      originStopName: lastStopName,
-      destinationStopName: firstStopName,
-      shortOrigin: shortLast,
-      shortDestination: shortFirst,
+      originStopName: way1OriginName,
+      destinationStopName: way1DestName,
+      shortOrigin: formatShortTerminalName(way1OriginName, 'Origin'),
+      shortDestination: formatShortTerminalName(way1DestName, 'Terminus'),
       count: way1Vehicles.length,
       vehicles: way1Vehicles,
       coachNumbers: way1Vehicles.map((v) =>
@@ -2675,11 +2748,15 @@ export function generateSiriVehicleMonitoringPayload(options?: {
       }
       seenVehicleRefs.add(fullVehicleRef);
 
-      const reverse = seed.direction === '1';
+      const dirKey: '0' | '1' = seed.direction === '1' ? '1' : '0';
+      const directionalPath = def.directionalShapePoints?.[dirKey];
+      const reverse = directionalPath ? false : dirKey === '1';
+      const activeShape = directionalPath || def.shapePoints;
       const rawProgress = (seed.initialOffset + cycleDelta * (seed.baseSpeedMph / 14)) % 1;
-      const sample = samplePolylineAtProgress(def.shapePoints, rawProgress, reverse);
+      const sample = samplePolylineAtProgress(activeShape, rawProgress, reverse);
 
-      const activeStops = reverse ? orderedStopsReverse : orderedStopsForward;
+      const activeStops =
+        def.directionalStops?.[dirKey] || (dirKey === '1' ? orderedStopsReverse : orderedStopsForward);
       const originStop = activeStops[0];
       const destStop = activeStops[activeStops.length - 1];
 
@@ -2884,7 +2961,10 @@ export function generateMonitoredVehicleJourneyTrace(
   const routeDef = ROUTE_CATALOG.find((r) => r.route.id === mvj.LineRef);
   if (!routeDef) return null;
 
-  const reverse = mvj.DirectionRef === '1';
+  const dirKey: '0' | '1' = mvj.DirectionRef === '1' ? '1' : '0';
+  const directionalPath = routeDef.directionalShapePoints?.[dirKey];
+  const reverse = directionalPath ? false : dirKey === '1';
+  const activeShape = directionalPath || routeDef.shapePoints;
   const currentProgress = mvj.Extensions?.OperationalMeta?.ProgressRatio ?? 0.5;
   const speedMph = mvj.Extensions?.OperationalMeta?.SpeedMph ?? 14.0;
   const adherenceSec = mvj.Extensions?.OperationalMeta?.ScheduleAdherenceSeconds ?? 0;
@@ -2894,7 +2974,7 @@ export function generateMonitoredVehicleJourneyTrace(
   const histSteps = 20;
   for (let i = 0; i <= histSteps; i++) {
     const p = (currentProgress * i) / histSteps;
-    const pt = samplePolylineAtProgress(routeDef.shapePoints, p, reverse);
+    const pt = samplePolylineAtProgress(activeShape, p, reverse);
     const timeAgoMs = Math.round((currentProgress - p) * routeDef.runTimeMinutes * 60000);
     historicalPath.push({
       lat: Number(pt.location.lat.toFixed(6)),
@@ -2908,7 +2988,7 @@ export function generateMonitoredVehicleJourneyTrace(
   const projSteps = 20;
   for (let i = 0; i <= projSteps; i++) {
     const p = currentProgress + ((1 - currentProgress) * i) / projSteps;
-    const pt = samplePolylineAtProgress(routeDef.shapePoints, p, reverse);
+    const pt = samplePolylineAtProgress(activeShape, p, reverse);
     const timeAheadMs = Math.round((p - currentProgress) * routeDef.runTimeMinutes * 60000);
     projectedPath.push({
       lat: Number(pt.location.lat.toFixed(6)),
@@ -2917,7 +2997,8 @@ export function generateMonitoredVehicleJourneyTrace(
     });
   }
 
-  const activeStops = reverse ? [...routeDef.stops].reverse() : routeDef.stops;
+  const activeStops =
+    routeDef.directionalStops?.[dirKey] || (dirKey === '1' ? [...routeDef.stops].reverse() : routeDef.stops);
   const nextStopIdx = Math.min(
     activeStops.length - 1,
     Math.max(1, Math.ceil(currentProgress * (activeStops.length - 1)))

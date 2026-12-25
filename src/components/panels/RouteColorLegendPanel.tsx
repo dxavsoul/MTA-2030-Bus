@@ -43,6 +43,8 @@ interface RouteColorLegendPanelProps {
   onSelectRoute: (routeId: string) => void;
   onSelectVehicle?: (vehicleRef: string | null) => void;
   onHoverRoute?: (routeId: string | null) => void;
+  defaultExpanded?: boolean;
+  onClose?: () => void;
   className?: string;
 }
 
@@ -56,10 +58,16 @@ export const RouteColorLegendPanel: React.FC<RouteColorLegendPanelProps> = ({
   onSelectRoute,
   onSelectVehicle,
   onHoverRoute,
+  defaultExpanded,
+  onClose,
   className = '',
 }) => {
   const [isExpanded, setIsExpanded] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
+    defaultExpanded !== undefined
+      ? defaultExpanded
+      : typeof window !== 'undefined'
+      ? window.innerWidth >= 1024
+      : false
   );
   const [panelTab, setPanelTab] = useState<'COLORS' | 'ALERTS'>('COLORS');
   const [searchQuery, setSearchQuery] = useState('');
@@ -669,12 +677,12 @@ export const RouteColorLegendPanel: React.FC<RouteColorLegendPanelProps> = ({
 
             <button
               type="button"
-              onClick={() => setIsExpanded(false)}
-              className="p-1 text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 rounded transition-colors"
-              title="Minimize Legend"
-              aria-label="Minimize Route Legend"
+              onClick={() => (onClose ? onClose() : setIsExpanded(false))}
+              className="p-1 text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 rounded transition-colors cursor-pointer"
+              title={onClose ? 'Close Route Legend' : 'Minimize Legend'}
+              aria-label={onClose ? 'Close Route Legend' : 'Minimize Route Legend'}
             >
-              <ChevronDown className="w-3.5 h-3.5" />
+              {onClose ? <X className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
             </button>
           </div>
         </div>
