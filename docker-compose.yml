@@ -9,16 +9,29 @@ services:
         VITE_GOOGLE_MAPS_MAP_ID: ${VITE_GOOGLE_MAPS_MAP_ID:-DEMO_MAP_ID}
     image: metroglass-nyc:latest
     restart: unless-stopped
+    # Bind to localhost by default so Docker does not bypass host firewalls;
+    # set HOST_BIND=0.0.0.0 only when intentionally exposing directly without a reverse proxy.
     ports:
-      - "${HOST_PORT:-3000}:3000"
+      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-3000}:3000"
     environment:
       NODE_ENV: production
       PORT: 3000
-      # Official MTA BusTime Developer API key (optional; falls back to live corridor simulation if empty)
+      # Official MTA BusTime Developer API key (server-side only; never exposed to browser)
       MTA_API_KEY: ${MTA_API_KEY:-}
-      # Google Maps JavaScript API key & Vector Map ID
+      # Public Google Maps browser key & Vector Map ID (restrict by HTTP referrer in Google Cloud)
       VITE_GOOGLE_MAPS_API_KEY: ${VITE_GOOGLE_MAPS_API_KEY:-}
       VITE_GOOGLE_MAPS_MAP_ID: ${VITE_GOOGLE_MAPS_MAP_ID:-DEMO_MAP_ID}
+    # Least-privilege container hardening
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    cpus: "1.0"
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000/api/config/status"]
       interval: 30s

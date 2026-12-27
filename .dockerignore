@@ -2,19 +2,34 @@
 node_modules
 dist
 server.js
+server.mjs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Local environment secrets (injected via docker-compose / runtime env)
+# Environment files & local secrets (never send to Docker build context)
 .env
-.env.local
-.env.*.local
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+service-account*.json
+*credentials*.json
 
-# Git & editor files
+# Non-runtime Firebase rules/schema metadata
+firestore.rules
+firebase-blueprint.json
+
+# Git, docs & editor files
 .git
 .gitignore
 .vscode
 .idea
 .DS_Store
 .aistudio
+README.md
+Dockerfile
+docker-compose.yml
+.dockerignore
