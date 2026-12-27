@@ -30,8 +30,14 @@ services:
     security_opt:
       - no-new-privileges:true
     pids_limit: 128
-    mem_limit: 512m
+    # Uncomment mem_limit below on hosts with kernel memory cgroups enabled
+    # mem_limit: 512m
     cpus: "1.0"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.metroglass.rule=Host(`${APP_DOMAIN:-mta.miltonxsarmiento.com}`)"
+      - "traefik.http.services.metroglass.loadbalancer.server.port=3000"
+      - "traefik.docker.network=${TRAEFIK_NETWORK:-traefik}"
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000/api/config/status"]
       interval: 30s
@@ -45,7 +51,11 @@ services:
         max-file: "3"
     networks:
       - metroglass-net
+      - traefik_proxy
 
 networks:
   metroglass-net:
     driver: bridge
+  traefik_proxy:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}
