@@ -328,8 +328,53 @@ async function startServer() {
       });
     }
 
-    const encodedPoly = encodePolyline(def.shapePoints);
-    const stopIds = def.stops.map((s) => s.id);
+    const dir0Points = def.directionalShapePoints?.['0'] || def.shapePoints;
+    const dir1Points = def.directionalShapePoints?.['1'];
+    const dir0Stops = def.directionalStops?.['0'] || def.stops;
+    const dir1Stops = def.directionalStops?.['1'];
+
+    const encodedPoly0 = encodePolyline(dir0Points);
+    const encodedPoly1 = dir1Points ? encodePolyline(dir1Points) : null;
+
+    const allStopsMap = new Map(dir0Stops.map((s) => [s.id, s]));
+    if (dir1Stops) {
+      for (const s of dir1Stops) {
+        if (!allStopsMap.has(s.id)) allStopsMap.set(s.id, s);
+      }
+    }
+    const combinedStops = Array.from(allStopsMap.values());
+    const stopIds = combinedStops.map((s) => s.id);
+    const polylines = [
+      { points: encodedPoly0, length: dir0Points.length },
+      ...(encodedPoly1 && dir1Points ? [{ points: encodedPoly1, length: dir1Points.length }] : []),
+    ];
+
+    const stopGroups = [
+      {
+        id: '0',
+        name: {
+          name: dir0Stops[dir0Stops.length - 1]?.name || def.route.longName,
+          names: [dir0Stops[dir0Stops.length - 1]?.name || def.route.longName],
+          type: 'destination',
+        },
+        stopIds: dir0Stops.map((s) => s.id),
+        polylines: [{ points: encodedPoly0, length: dir0Points.length }],
+      },
+      ...(dir1Stops && encodedPoly1 && dir1Points
+        ? [
+            {
+              id: '1',
+              name: {
+                name: dir1Stops[dir1Stops.length - 1]?.name || def.route.longName,
+                names: [dir1Stops[dir1Stops.length - 1]?.name || def.route.longName],
+                type: 'destination',
+              },
+              stopIds: dir1Stops.map((s) => s.id),
+              polylines: [{ points: encodedPoly1, length: dir1Points.length }],
+            },
+          ]
+        : []),
+    ];
 
     return res.json({
       code: 200,
@@ -340,27 +385,21 @@ async function startServer() {
         entry: {
           routeId: def.route.id,
           stopIds,
-          polylines: [{ points: encodedPoly, length: def.shapePoints.length }],
-          shapePoints: def.shapePoints,
+          polylines,
+          shapePoints: dir0Points,
+          directionalShapePoints: def.directionalShapePoints,
           stopGroupings: [
             {
               type: 'direction',
               ordered: true,
-              stopGroups: [
-                {
-                  id: '0',
-                  name: { name: def.route.longName, names: [def.route.longName], type: 'destination' },
-                  stopIds,
-                  polylines: [{ points: encodedPoly, length: def.shapePoints.length }],
-                },
-              ],
+              stopGroups,
             },
           ],
         },
         references: {
           agencies: MTA_AGENCIES,
           routes: [def.route],
-          stops: def.stops,
+          stops: combinedStops,
         },
       },
     });

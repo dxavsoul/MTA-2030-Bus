@@ -138,9 +138,53 @@ export function mtaApiPlugin(): Plugin {
 
               if (upstreamRes.ok) {
                 const liveData = (await upstreamRes.json()) as any;
-                const activities =
-                  liveData?.Siri?.ServiceDelivery?.VehicleMonitoringDelivery?.[0]?.VehicleActivity;
+                const delivery = liveData?.Siri?.ServiceDelivery?.VehicleMonitoringDelivery?.[0];
+                const activities = delivery?.VehicleActivity;
                 if (Array.isArray(activities) && activities.length > 0) {
+                  const toStr = (v: unknown, fallback = ''): string => {
+                    if (typeof v === 'string') return v;
+                    if (Array.isArray(v)) return typeof v[0] === 'string' ? v[0] : fallback;
+                    return v !== null && v !== undefined ? String(v) : fallback;
+                  };
+                  delivery.VehicleActivity = activities.map((act: any) => {
+                    const mvj = act?.MonitoredVehicleJourney ?? {};
+                    const mc = mvj.MonitoredCall ?? {};
+                    const ocList = Array.isArray(mvj.OnwardCalls?.OnwardCall)
+                      ? mvj.OnwardCalls.OnwardCall
+                      : [];
+                    const rawSiriBearing = Number(mvj.Bearing);
+                    const compassBearing = Number.isFinite(rawSiriBearing)
+                      ? ((90 - rawSiriBearing) % 360 + 360) % 360
+                      : 0;
+                    return {
+                      ...act,
+                      MonitoredVehicleJourney: {
+                        ...mvj,
+                        Bearing: compassBearing,
+                        LineRef: toStr(mvj.LineRef),
+                        DirectionRef: String(mvj.DirectionRef) === '1' ? '1' : '0',
+                        PublishedLineName: toStr(
+                          mvj.PublishedLineName,
+                          toStr(mvj.LineRef).replace(/^MTA\s+(?:NYCT|BC)_/i, '')
+                        ),
+                        DestinationName: toStr(mvj.DestinationName, 'In Service'),
+                        OriginName: toStr(mvj.OriginName, 'Origin Terminal'),
+                        VehicleRef: toStr(mvj.VehicleRef),
+                        MonitoredCall: {
+                          ...mc,
+                          StopPointRef: toStr(mc.StopPointRef),
+                          StopPointName: toStr(mc.StopPointName, 'Approaching Stop'),
+                        },
+                        OnwardCalls: {
+                          OnwardCall: ocList.map((c: any) => ({
+                            ...c,
+                            StopPointRef: toStr(c?.StopPointRef),
+                            StopPointName: toStr(c?.StopPointName, 'Upcoming Stop'),
+                          })),
+                        },
+                      },
+                    };
+                  });
                   res.end(
                     JSON.stringify({
                       ...liveData,
@@ -292,8 +336,53 @@ export function mtaApiPlugin(): Plugin {
             return;
           }
 
-          const encodedPoly = encodePolyline(def.shapePoints);
-          const stopIds = def.stops.map((s) => s.id);
+          const dir0Points = def.directionalShapePoints?.['0'] || def.shapePoints;
+          const dir1Points = def.directionalShapePoints?.['1'];
+          const dir0Stops = def.directionalStops?.['0'] || def.stops;
+          const dir1Stops = def.directionalStops?.['1'];
+
+          const encodedPoly0 = encodePolyline(dir0Points);
+          const encodedPoly1 = dir1Points ? encodePolyline(dir1Points) : null;
+
+          const allStopsMap = new Map(dir0Stops.map((s) => [s.id, s]));
+          if (dir1Stops) {
+            for (const s of dir1Stops) {
+              if (!allStopsMap.has(s.id)) allStopsMap.set(s.id, s);
+            }
+          }
+          const combinedStops = Array.from(allStopsMap.values());
+          const stopIds = combinedStops.map((s) => s.id);
+          const polylines = [
+            { points: encodedPoly0, length: dir0Points.length },
+            ...(encodedPoly1 && dir1Points ? [{ points: encodedPoly1, length: dir1Points.length }] : []),
+          ];
+
+          const stopGroups = [
+            {
+              id: '0',
+              name: {
+                name: dir0Stops[dir0Stops.length - 1]?.name || def.route.longName,
+                names: [dir0Stops[dir0Stops.length - 1]?.name || def.route.longName],
+                type: 'destination',
+              },
+              stopIds: dir0Stops.map((s) => s.id),
+              polylines: [{ points: encodedPoly0, length: dir0Points.length }],
+            },
+            ...(dir1Stops && encodedPoly1 && dir1Points
+              ? [
+                  {
+                    id: '1',
+                    name: {
+                      name: dir1Stops[dir1Stops.length - 1]?.name || def.route.longName,
+                      names: [dir1Stops[dir1Stops.length - 1]?.name || def.route.longName],
+                      type: 'destination',
+                    },
+                    stopIds: dir1Stops.map((s) => s.id),
+                    polylines: [{ points: encodedPoly1, length: dir1Points.length }],
+                  },
+                ]
+              : []),
+          ];
 
           res.end(
             JSON.stringify({
@@ -305,27 +394,21 @@ export function mtaApiPlugin(): Plugin {
                 entry: {
                   routeId: def.route.id,
                   stopIds,
-                  polylines: [{ points: encodedPoly, length: def.shapePoints.length }],
-                  shapePoints: def.shapePoints,
+                  polylines,
+                  shapePoints: dir0Points,
+                  directionalShapePoints: def.directionalShapePoints,
                   stopGroupings: [
                     {
                       type: 'direction',
                       ordered: true,
-                      stopGroups: [
-                        {
-                          id: '0',
-                          name: { name: def.route.longName, names: [def.route.longName], type: 'destination' },
-                          stopIds,
-                          polylines: [{ points: encodedPoly, length: def.shapePoints.length }],
-                        },
-                      ],
+                      stopGroups,
                     },
                   ],
                 },
                 references: {
                   agencies: MTA_AGENCIES,
                   routes: [def.route],
-                  stops: def.stops,
+                  stops: combinedStops,
                 },
               },
             })

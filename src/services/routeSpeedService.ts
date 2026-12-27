@@ -30,6 +30,7 @@ export interface RouteSpeedStats {
   activeBusCount: number;
   buses: RouteSpeedBusItem[];
   hourlyProfile: RouteSpeedHourlyPoint[];
+  last24hTrend: RouteSpeed24hPoint[];
   status: 'FASTER' | 'ON_PACING' | 'CONGESTED';
   depotId?: string;
   borough?: string;
@@ -127,6 +128,122 @@ export function getRouteHistoricalSpeedBaseline(routeId: string): {
  * Calculates real-time average speed of buses on the selected route
  * and compares it to the route's historical daily average.
  */
+export interface RouteSpeed24hPoint {
+  slotIndex: number;
+  hour: number;
+  timeLabel: string;
+  fullTimeLabel: string;
+  avgSpeedMph: number;
+  historicalMph: number;
+  lastWeekMph: number;
+  isCurrentHour: boolean;
+}
+
+function formatHourShort(hour24: number): string {
+  const h = ((hour24 % 24) + 24) % 24;
+  if (h === 0) return '12a';
+  if (h === 12) return '12p';
+  return h < 12 ? `${h}a` : `${h - 12}p`;
+}
+
+function formatHourFull(hour24: number): string {
+  const h = ((hour24 % 24) + 24) % 24;
+  const suffix = h < 12 ? 'AM' : 'PM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:00 ${suffix}`;
+}
+
+/**
+ * Smooth NYC diurnal speed multiplier by hour of day (0..23).
+ * Reflects overnight free-flow speeds, AM rush dip (7–9 AM), midday plateau, and PM rush trough (4–7 PM).
+ */
+const DIURNAL_HOURLY_FACTORS: number[] = [
+  1.42, // 00:00
+  1.48, // 01:00
+  1.53, // 02:00
+  1.55, // 03:00
+  1.50, // 04:00
+  1.38, // 05:00
+  1.22, // 06:00
+  0.88, // 07:00
+  0.72, // 08:00 (AM Peak)
+  0.80, // 09:00
+  0.94, // 10:00
+  0.97, // 11:00
+  0.98, // 12:00
+  0.95, // 13:00
+  0.91, // 14:00
+  0.82, // 15:00
+  0.73, // 16:00
+  0.68, // 17:00 (PM Peak)
+  0.76, // 18:00
+  0.95, // 19:00
+  1.08, // 20:00
+  1.18, // 21:00
+  1.27, // 22:00
+  1.35, // 23:00
+];
+
+/**
+ * Generates a chronological 24-hour speed trend series ending at the current hour ("Now"),
+ * smoothly blending historical diurnal pacing into the live real-time speed for the route.
+ */
+export function buildLast24HoursSpeedTrend(
+  routeKey: string,
+  dailyAvgMph: number,
+  lastWeekDailyAvgMph: number,
+  realtimeAvgMph: number,
+  nowDate: Date = new Date()
+): RouteSpeed24hPoint[] {
+  let routeHash = 0;
+  for (let i = 0; i < routeKey.length; i++) {
+    routeHash = (routeHash * 31 + routeKey.charCodeAt(i)) % 997;
+  }
+
+  const currentHour = nowDate.getHours();
+  const baseRatio = dailyAvgMph > 0 ? realtimeAvgMph / dailyAvgMph : 1.0;
+  // Clamp scaling ratio so overnight/peak points remain realistic
+  const clampedRatio = Math.max(0.68, Math.min(1.38, baseRatio));
+
+  const points: RouteSpeed24hPoint[] = [];
+
+  for (let offset = 23; offset >= 0; offset--) {
+    const slotIndex = 23 - offset;
+    const hour = ((currentHour - offset) % 24 + 24) % 24;
+    const factor = DIURNAL_HOURLY_FACTORS[hour];
+
+    // Subtle deterministic route-specific traffic ripple per hour
+    const ripple = Math.sin((hour * 1.35 + routeHash * 0.17)) * 0.045;
+    const lwRipple = Math.cos((hour * 1.1 + routeHash * 0.23)) * 0.035;
+
+    const historicalMph = Number(Math.max(4.5, dailyAvgMph * factor).toFixed(1));
+    const lastWeekMph = Number(
+      Math.max(4.2, lastWeekDailyAvgMph * (factor + lwRipple)).toFixed(1)
+    );
+
+    const isCurrentHour = offset === 0;
+    // Blend progressively toward today's live pacing over the most recent 6 hours
+    const recencyWeight = Math.max(0, 1 - offset / 10);
+    const effectiveRatio = 1 + (clampedRatio - 1) * (0.35 + 0.65 * recencyWeight);
+    const avgSpeedMph = isCurrentHour
+      ? Number(realtimeAvgMph.toFixed(1))
+      : Number(Math.max(4.2, historicalMph * effectiveRatio * (1 + ripple)).toFixed(1));
+
+    points.push({
+      slotIndex,
+      hour,
+      timeLabel: isCurrentHour ? 'Now' : formatHourShort(hour),
+      fullTimeLabel: isCurrentHour ? `Now (${formatHourFull(hour)})` : formatHourFull(hour),
+      avgSpeedMph,
+      historicalMph,
+      lastWeekMph,
+      isCurrentHour,
+    });
+  }
+
+  return points;
+}
+
 export function getRealtimeRouteSpeedStats(
   selectedRouteId: string,
   activities: SiriVehicleActivity[]
@@ -224,6 +341,13 @@ export function getRealtimeRouteSpeedStats(
     todayEstimatedMph: Number((pt.historicalMph * speedRatio).toFixed(1)),
   }));
 
+  const last24hTrend = buildLast24HoursSpeedTrend(
+    routeId,
+    dailyAvgMph,
+    lastWeekDailyAvgMph,
+    realtimeAvgMph
+  );
+
   return {
     routeId,
     routeShortName,
@@ -236,6 +360,7 @@ export function getRealtimeRouteSpeedStats(
     activeBusCount: busCount,
     buses,
     hourlyProfile: calibratedHourlyProfile,
+    last24hTrend,
     status,
     depotId: targetRouteDef.route.depotId,
     borough: targetRouteDef.route.borough,

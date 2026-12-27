@@ -52,6 +52,7 @@ interface GoogleMapsWebGLCanvasProps {
   showBuildings: boolean;
   showRouteShapes: boolean;
   showStops?: boolean;
+  showDepots?: boolean;
   hoveredRouteId?: string | null;
   sponsoredCampaigns?: AdWordsCampaign[];
   userLocation?: UserGpsLocation | null;
@@ -593,6 +594,7 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
   showBuildings,
   showRouteShapes,
   showStops = true,
+  showDepots = true,
   hoveredRouteId,
   sponsoredCampaigns = [],
   userLocation,
@@ -812,8 +814,8 @@ export const GoogleMapsWebGLCanvas: React.FC<GoogleMapsWebGLCanvasProps> = ({
             </InfoWindow>
           )}
 
-          {/* Interactive MTA Depot Facility Pins */}
-          {MTA_DEPOTS.map((depot) => {
+          {/* Interactive MTA Depot Facility Pins (Pro Mode) */}
+          {showDepots && MTA_DEPOTS.map((depot) => {
             const isSelected = selectedDepot?.id === depot.id;
             const activeAd = sponsoredCampaigns.find(
               (c) => c.status === 'active' && c.targetDepotId === depot.id

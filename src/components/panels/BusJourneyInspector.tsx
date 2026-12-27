@@ -23,6 +23,7 @@ interface BusJourneyInspectorProps {
   cameraPreset: CameraPresetMode;
   onSetCameraPreset: (preset: CameraPresetMode) => void;
   onClose: () => void;
+  appMode?: 'SIMPLE' | 'PRO';
 }
 
 function formatWaitLabel(expectedIso?: string, fallbackDistance?: string): string {
@@ -54,8 +55,10 @@ export const BusJourneyInspector: React.FC<BusJourneyInspectorProps> = ({
   cameraPreset,
   onSetCameraPreset,
   onClose,
+  appMode = 'PRO',
 }) => {
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const isProMode = appMode === 'PRO';
 
   if (!trace && !isLoading) return null;
 
@@ -213,21 +216,23 @@ export const BusJourneyInspector: React.FC<BusJourneyInspectorProps> = ({
               )}
             </div>
 
-            {/* Single Focused Action Row */}
-            <button
-              type="button"
-              onClick={() =>
-                onSetCameraPreset(cameraPreset === 'FOLLOW_BUS' ? 'STREET_3D' : 'FOLLOW_BUS')
-              }
-              className={`w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
-                cameraPreset === 'FOLLOW_BUS'
-                  ? 'bg-sky-500 text-slate-950 border-sky-400'
-                  : 'bg-slate-900 text-slate-200 border-slate-800 hover:border-sky-500/60 hover:text-white'
-              }`}
-            >
-              <Crosshair className="w-3.5 h-3.5" />
-              <span>{cameraPreset === 'FOLLOW_BUS' ? 'Following Bus (Stop)' : 'Follow This Bus'}</span>
-            </button>
+            {/* Follow Bus Camera Action (Pro Mode) */}
+            {isProMode && (
+              <button
+                type="button"
+                onClick={() =>
+                  onSetCameraPreset(cameraPreset === 'FOLLOW_BUS' ? 'STREET_3D' : 'FOLLOW_BUS')
+                }
+                className={`w-full flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                  cameraPreset === 'FOLLOW_BUS'
+                    ? 'bg-sky-500 text-slate-950 border-sky-400'
+                    : 'bg-slate-900 text-slate-200 border-slate-800 hover:border-sky-500/60 hover:text-white'
+                }`}
+              >
+                <Crosshair className="w-3.5 h-3.5" />
+                <span>{cameraPreset === 'FOLLOW_BUS' ? 'Following Bus (Stop)' : 'Follow This Bus'}</span>
+              </button>
+            )}
           </div>
 
           {/* Upcoming Stops Timeline */}
@@ -270,8 +275,9 @@ export const BusJourneyInspector: React.FC<BusJourneyInspectorProps> = ({
             )}
           </div>
 
-          {/* Expandable Advanced Telemetry & Dispatch Details (Collapsed by Default) */}
-          <div className="p-4">
+          {/* Expandable Advanced Telemetry & Dispatch Details (Pro Mode Only) */}
+          {isProMode && (
+            <div className="p-4">
             <button
               type="button"
               onClick={() => setShowAdvanced((v) => !v)}
@@ -394,7 +400,8 @@ export const BusJourneyInspector: React.FC<BusJourneyInspectorProps> = ({
                 )}
               </div>
             )}
-          </div>
+            </div>
+          )}
         </div>
       ) : null}
     </aside>

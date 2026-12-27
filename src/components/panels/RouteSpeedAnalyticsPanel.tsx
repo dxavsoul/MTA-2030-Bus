@@ -1,6 +1,16 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import * as d3 from 'd3';
 import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ReferenceLine,
+} from 'recharts';
+import {
   Gauge,
   ChevronDown,
   ChevronUp,
@@ -11,7 +21,6 @@ import {
   Clock,
   Sparkles,
   History,
-  ArrowRightLeft,
   X,
 } from 'lucide-react';
 import { ObaRoute, SiriVehicleActivity } from '../../types/transit';
@@ -19,7 +28,7 @@ import { ROUTE_CATALOG } from '../../data/nycMtaCache';
 import {
   getRealtimeRouteSpeedStats,
   RouteSpeedStats,
-  RouteSpeedHourlyPoint,
+  RouteSpeed24hPoint,
 } from '../../services/routeSpeedService';
 
 interface RouteSpeedAnalyticsPanelProps {
@@ -53,18 +62,54 @@ export const RouteSpeedAnalyticsPanel: React.FC<RouteSpeedAnalyticsPanelProps> =
       : false
   );
   const [compareHistorical, setCompareHistorical] = useState(true);
-  const [activeSpeedTab, setActiveSpeedTab] = useState<'OVERVIEW' | 'TIMELINE' | 'BUSES'>('OVERVIEW');
-  const [hoveredHourPoint, setHoveredHourPoint] = useState<RouteSpeedHourlyPoint | null>(null);
+  const [activeSpeedTab, setActiveSpeedTab] = useState<'TIMELINE' | 'OVERVIEW' | 'BUSES'>('TIMELINE');
 
-  // SVG Refs for D3 Renderings
+  // SVG Refs for D3 Renderings (Radial Gauge & Bus Distribution)
   const gaugeSvgRef = useRef<SVGSVGElement | null>(null);
-  const timelineSvgRef = useRef<SVGSVGElement | null>(null);
   const busesSvgRef = useRef<SVGSVGElement | null>(null);
 
   // Calculate speed statistics for the selected route
   const stats: RouteSpeedStats = useMemo(() => {
     return getRealtimeRouteSpeedStats(selectedRouteId, activities);
   }, [selectedRouteId, activities]);
+
+  // 24-hour trend summary statistics for the Recharts line graph
+  const trend24hSummary = useMemo(() => {
+    const pts = stats.last24hTrend;
+    if (!pts.length) {
+      return {
+        avgMph: stats.realtimeAvgMph,
+        peakPoint: null as RouteSpeed24hPoint | null,
+        lowPoint: null as RouteSpeed24hPoint | null,
+        yMax: 24,
+      };
+    }
+    let sum = 0;
+    let peak = pts[0];
+    let low = pts[0];
+    let maxVal = 0;
+
+    for (const pt of pts) {
+      sum += pt.avgSpeedMph;
+      if (pt.avgSpeedMph > peak.avgSpeedMph) peak = pt;
+      if (pt.avgSpeedMph < low.avgSpeedMph) low = pt;
+      maxVal = Math.max(maxVal, pt.avgSpeedMph, pt.historicalMph, pt.lastWeekMph);
+    }
+
+    return {
+      avgMph: Number((sum / pts.length).toFixed(1)),
+      peakPoint: peak,
+      lowPoint: low,
+      yMax: Math.max(20, Math.ceil((maxVal + 2) / 5) * 5),
+    };
+  }, [stats]);
+
+  const trendStrokeColor =
+    stats.status === 'FASTER'
+      ? '#10B981'
+      : stats.status === 'CONGESTED'
+      ? '#F43F5E'
+      : '#38BDF8';
 
   // Grand Avenue Depot routes list for quick selection
   const grandAveRoutes = useMemo(() => {
@@ -252,344 +297,8 @@ export const RouteSpeedAnalyticsPanel: React.FC<RouteSpeedAnalyticsPanelProps> =
       .text('25');
   }, [stats, isExpanded, activeSpeedTab, compareHistorical]);
 
-  // 2. D3 HISTORICAL PROFILE VS REAL-TIME TIMELINE CHART (With Historical Overlay)
-  useEffect(() => {
-    if (!timelineSvgRef.current || !isExpanded || activeSpeedTab !== 'TIMELINE') return;
+  // 2. 24-HOUR SPEED TREND LINE GRAPH IS RENDERED DECLARATIVELY VIA RECHARTS BELOW
 
-    const svg = d3.select(timelineSvgRef.current);
-    svg.selectAll('*').remove();
-
-    const margin = { top: 16, right: 18, bottom: 24, left: 34 };
-    const width = 310 - margin.left - margin.right;
-    const height = 125 - margin.top - margin.bottom;
-
-    const g = svg
-      .append('g')
-      .attr('transform', `translate(${margin.left},${margin.top})`);
-
-    const data = stats.hourlyProfile;
-
-    // Scales
-    const xScale = d3
-      .scaleLinear()
-      .domain([0, 23])
-      .range([0, width]);
-
-    const maxSpeed = Math.max(
-      22,
-      d3.max(data, (d) =>
-        compareHistorical
-          ? Math.max(d.historicalMph, d.lastWeekMph, d.todayEstimatedMph, stats.realtimeAvgMph)
-          : Math.max(d.historicalMph, stats.realtimeAvgMph)
-      ) || 20
-    );
-
-    const yScale = d3
-      .scaleLinear()
-      .domain([0, maxSpeed + 2])
-      .range([height, 0]);
-
-    // Background horizontal grid lines
-    const yAxisGrid = d3
-      .axisLeft(yScale)
-      .ticks(4)
-      .tickSize(-width)
-      .tickFormat(() => '');
-
-    g.append('g')
-      .attr('class', 'grid')
-      .attr('opacity', 0.15)
-      .attr('stroke', '#475569')
-      .call(yAxisGrid);
-
-    // Defs for gradients
-    const defs = svg.append('defs');
-
-    // Gradient 1: Historical Benchmark Area Gradient (Sky)
-    const areaGradient = defs
-      .append('linearGradient')
-      .attr('id', 'historical-area-grad')
-      .attr('x1', '0%')
-      .attr('y1', '0%')
-      .attr('x2', '0%')
-      .attr('y2', '100%');
-
-    areaGradient
-      .append('stop')
-      .attr('offset', '0%')
-      .attr('stop-color', '#38BDF8')
-      .attr('stop-opacity', compareHistorical ? 0.15 : 0.35);
-
-    areaGradient
-      .append('stop')
-      .attr('offset', '100%')
-      .attr('stop-color', '#38BDF8')
-      .attr('stop-opacity', 0.01);
-
-    // Gradient 2: Last Week Historical Overlay Gradient (Purple)
-    const lwAreaGradient = defs
-      .append('linearGradient')
-      .attr('id', 'last-week-area-grad')
-      .attr('x1', '0%')
-      .attr('y1', '0%')
-      .attr('x2', '0%')
-      .attr('y2', '100%');
-
-    lwAreaGradient
-      .append('stop')
-      .attr('offset', '0%')
-      .attr('stop-color', '#A855F7')
-      .attr('stop-opacity', 0.25);
-
-    lwAreaGradient
-      .append('stop')
-      .attr('offset', '100%')
-      .attr('stop-color', '#A855F7')
-      .attr('stop-opacity', 0.02);
-
-    // Area & Line Generators
-    const histArea = d3
-      .area<RouteSpeedHourlyPoint>()
-      .x((d) => xScale(d.hour))
-      .y0(height)
-      .y1((d) => yScale(d.historicalMph))
-      .curve(d3.curveMonotoneX);
-
-    const histLine = d3
-      .line<RouteSpeedHourlyPoint>()
-      .x((d) => xScale(d.hour))
-      .y((d) => yScale(d.historicalMph))
-      .curve(d3.curveMonotoneX);
-
-    // Draw baseline historical curve
-    g.append('path')
-      .datum(data)
-      .attr('fill', 'url(#historical-area-grad)')
-      .attr('d', histArea);
-
-    g.append('path')
-      .datum(data)
-      .attr('fill', 'none')
-      .attr('stroke', '#38BDF8')
-      .attr('stroke-width', compareHistorical ? 1.5 : 2)
-      .attr('stroke-opacity', compareHistorical ? 0.6 : 0.95)
-      .attr('stroke-dasharray', compareHistorical ? '3,3' : 'none')
-      .attr('d', histLine);
-
-    // IF COMPARE HISTORICAL IS ON: Draw Last Week's Historical Average Speed Curve Overlay
-    if (compareHistorical) {
-      const lwArea = d3
-        .area<RouteSpeedHourlyPoint>()
-        .x((d) => xScale(d.hour))
-        .y0(height)
-        .y1((d) => yScale(d.lastWeekMph))
-        .curve(d3.curveMonotoneX);
-
-      const lwLine = d3
-        .line<RouteSpeedHourlyPoint>()
-        .x((d) => xScale(d.hour))
-        .y((d) => yScale(d.lastWeekMph))
-        .curve(d3.curveMonotoneX);
-
-      // Shaded area under Last Week's curve
-      g.append('path')
-        .datum(data)
-        .attr('fill', 'url(#last-week-area-grad)')
-        .attr('d', lwArea);
-
-      // Distinct Purple Dashed Line for Last Week's Hourly Speeds
-      g.append('path')
-        .datum(data)
-        .attr('fill', 'none')
-        .attr('stroke', '#C084FC')
-        .attr('stroke-width', 2.4)
-        .attr('stroke-dasharray', '5,3')
-        .attr('d', lwLine);
-
-      // Last Week Data Point Dots
-      g.selectAll('.lw-point')
-        .data(data)
-        .enter()
-        .append('circle')
-        .attr('class', 'lw-point')
-        .attr('cx', (d) => xScale(d.hour))
-        .attr('cy', (d) => yScale(d.lastWeekMph))
-        .attr('r', 2.2)
-        .attr('fill', '#C084FC')
-        .attr('stroke', '#0F172A')
-        .attr('stroke-width', 1);
-
-      // Today's estimated speed curve (interpolated from real-time speed)
-      const todayLine = d3
-        .line<RouteSpeedHourlyPoint>()
-        .x((d) => xScale(d.hour))
-        .y((d) => yScale(d.todayEstimatedMph))
-        .curve(d3.curveMonotoneX);
-
-      g.append('path')
-        .datum(data)
-        .attr('fill', 'none')
-        .attr('stroke', stats.status === 'FASTER' ? '#10B981' : stats.status === 'CONGESTED' ? '#F43F5E' : '#F59E0B')
-        .attr('stroke-width', 2.5)
-        .attr('opacity', 0.9)
-        .attr('d', todayLine);
-    }
-
-    // Horizontal Daily Benchmark Lines
-    const avgY = yScale(stats.historicalDailyAvgMph);
-    g.append('line')
-      .attr('x1', 0)
-      .attr('y1', avgY)
-      .attr('x2', width)
-      .attr('y2', avgY)
-      .attr('stroke', '#64748B')
-      .attr('stroke-width', 1)
-      .attr('stroke-dasharray', '2,4')
-      .attr('opacity', 0.7);
-
-    // If comparing historical, draw horizontal line for Last Week Daily Avg
-    if (compareHistorical) {
-      const lwAvgY = yScale(stats.lastWeekAvgMph);
-      g.append('line')
-        .attr('x1', 0)
-        .attr('y1', lwAvgY)
-        .attr('x2', width)
-        .attr('y2', lwAvgY)
-        .attr('stroke', '#A855F7')
-        .attr('stroke-width', 1)
-        .attr('stroke-dasharray', '3,3')
-        .attr('opacity', 0.75);
-    }
-
-    // Current time marker
-    const now = new Date();
-    const currentHour = now.getHours() + now.getMinutes() / 60;
-    const currentX = xScale(currentHour);
-    const rtY = yScale(stats.realtimeAvgMph);
-
-    // Vertical Current Time Line
-    g.append('line')
-      .attr('x1', currentX)
-      .attr('y1', 0)
-      .attr('x2', currentX)
-      .attr('y2', height)
-      .attr('stroke', '#F59E0B')
-      .attr('stroke-width', 1.5)
-      .attr('stroke-dasharray', '2,2');
-
-    // Real-Time Speed Marker Glow Outer
-    g.append('circle')
-      .attr('cx', currentX)
-      .attr('cy', rtY)
-      .attr('r', 7)
-      .attr('fill', stats.status === 'FASTER' ? '#10B981' : stats.status === 'CONGESTED' ? '#F43F5E' : '#F59E0B')
-      .attr('opacity', 0.3);
-
-    // Real-Time Speed Marker Dot
-    g.append('circle')
-      .attr('cx', currentX)
-      .attr('cy', rtY)
-      .attr('r', 4.5)
-      .attr('fill', stats.status === 'FASTER' ? '#10B981' : stats.status === 'CONGESTED' ? '#F43F5E' : '#F59E0B')
-      .attr('stroke', '#0F172A')
-      .attr('stroke-width', 2);
-
-    // Interactive Hover Tracking crosshair & overlay
-    const hoverLine = g
-      .append('line')
-      .attr('y1', 0)
-      .attr('y2', height)
-      .attr('stroke', '#E2E8F0')
-      .attr('stroke-width', 1)
-      .attr('stroke-dasharray', '2,2')
-      .style('opacity', 0);
-
-    const hoverDotToday = g
-      .append('circle')
-      .attr('r', 4)
-      .attr('fill', '#10B981')
-      .attr('stroke', '#0F172A')
-      .attr('stroke-width', 1.5)
-      .style('opacity', 0);
-
-    const hoverDotLW = g
-      .append('circle')
-      .attr('r', 4)
-      .attr('fill', '#C084FC')
-      .attr('stroke', '#0F172A')
-      .attr('stroke-width', 1.5)
-      .style('opacity', 0);
-
-    // Transparent overlay rectangle to capture pointer hover
-    g.append('rect')
-      .attr('width', width)
-      .attr('height', height)
-      .attr('fill', 'transparent')
-      .attr('cursor', 'crosshair')
-      .on('mousemove', (event) => {
-        const [mx] = d3.pointer(event);
-        const hoveredH = xScale.invert(mx);
-        // Find closest point in data
-        let closest = data[0];
-        let minDiff = Infinity;
-        for (const pt of data) {
-          const diff = Math.abs(pt.hour - hoveredH);
-          if (diff < minDiff) {
-            minDiff = diff;
-            closest = pt;
-          }
-        }
-
-        const cx = xScale(closest.hour);
-        hoverLine
-          .attr('x1', cx)
-          .attr('x2', cx)
-          .style('opacity', 0.85);
-
-        if (compareHistorical) {
-          hoverDotToday
-            .attr('cx', cx)
-            .attr('cy', yScale(closest.todayEstimatedMph))
-            .style('opacity', 1);
-
-          hoverDotLW
-            .attr('cx', cx)
-            .attr('cy', yScale(closest.lastWeekMph))
-            .style('opacity', 1);
-        }
-
-        setHoveredHourPoint(closest);
-      })
-      .on('mouseleave', () => {
-        hoverLine.style('opacity', 0);
-        hoverDotToday.style('opacity', 0);
-        hoverDotLW.style('opacity', 0);
-        setHoveredHourPoint(null);
-      });
-
-    // X-Axis
-    const xAxis = d3
-      .axisBottom(xScale)
-      .tickValues([0, 6, 12, 18, 23])
-      .tickFormat((d) => `${d}h`);
-
-    g.append('g')
-      .attr('transform', `translate(0,${height})`)
-      .attr('color', '#64748B')
-      .attr('font-size', '9px')
-      .call(xAxis);
-
-    // Y-Axis
-    const yAxis = d3
-      .axisLeft(yScale)
-      .ticks(3)
-      .tickFormat((d) => `${d}`);
-
-    g.append('g')
-      .attr('color', '#64748B')
-      .attr('font-size', '9px')
-      .call(yAxis);
-  }, [stats, isExpanded, activeSpeedTab, compareHistorical]);
 
   // 3. D3 INDIVIDUAL BUS SPEED DISTRIBUTION (With Last Week Benchmark Overlay)
   useEffect(() => {
@@ -839,34 +548,58 @@ export const RouteSpeedAnalyticsPanel: React.FC<RouteSpeedAnalyticsPanelProps> =
         </button>
       </div>
 
-      {/* Grand Avenue Depot Quick Presets Banner */}
-      <div className="px-2.5 py-1.5 bg-slate-900/50 border-b border-slate-800/70 flex items-center gap-1.5 text-[10px] overflow-x-auto scrollbar-none">
-        <span className="text-amber-400 font-semibold shrink-0 flex items-center gap-1">
-          <Sparkles className="w-2.5 h-2.5" />
-          Grand Ave:
-        </span>
-        <div className="flex items-center gap-1 shrink-0">
-          {grandAveRoutes.map((r) => {
-            const isSelected = selectedRouteId === r.id;
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => {
-                  onSelectRoute(r.id);
-                  if (onSelectDepot) onSelectDepot('GA');
-                }}
-                className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold transition-all ${
-                  isSelected
-                    ? 'bg-amber-500 text-slate-950 shadow-sm'
-                    : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
-                }`}
-                title={`Grand Avenue Depot: ${r.shortName} (${r.longName})`}
-              >
-                {r.shortName}
-              </button>
-            );
-          })}
+      {/* Route Selector + Grand Avenue Quick Presets Banner */}
+      <div className="px-3 py-1.5 bg-slate-900/50 border-b border-slate-800/70 space-y-1.5 text-[10px]">
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="speed-analytics-route-select"
+            className="text-slate-400 font-semibold shrink-0"
+          >
+            Route:
+          </label>
+          <select
+            id="speed-analytics-route-select"
+            value={selectedRouteId}
+            onChange={(e) => onSelectRoute(e.target.value)}
+            className="flex-1 min-w-0 bg-slate-950 border border-slate-800 focus:border-sky-500 rounded-md px-2 py-1 text-[11px] font-medium text-slate-100 outline-none cursor-pointer"
+          >
+            <option value="ALL">All Routes (NYC Fleet Composite)</option>
+            {routes.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.shortName} — {r.longName}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex items-center gap-1.5 overflow-x-auto scrollbar-none">
+          <span className="text-amber-400 font-semibold shrink-0 flex items-center gap-1">
+            <Sparkles className="w-2.5 h-2.5" />
+            Grand Ave:
+          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            {grandAveRoutes.map((r) => {
+              const isSelected = selectedRouteId === r.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectRoute(r.id);
+                    if (onSelectDepot) onSelectDepot('GA');
+                  }}
+                  className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold transition-all cursor-pointer ${
+                    isSelected
+                      ? 'bg-amber-500 text-slate-950 shadow-sm'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-white'
+                  }`}
+                  title={`Grand Avenue Depot: ${r.shortName} (${r.longName})`}
+                >
+                  {r.shortName}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -953,38 +686,38 @@ export const RouteSpeedAnalyticsPanel: React.FC<RouteSpeedAnalyticsPanelProps> =
         </div>
       </div>
 
-      {/* Analytical Tab Toggle: Overview Gauge / 24h Profile / Buses */}
+      {/* Analytical Tab Toggle: 24h Trend (Recharts) / Gauge / Buses */}
       <div className="flex items-center border-b border-slate-800/70 px-2 pt-1 bg-slate-900/30 text-[10px]">
         <button
           type="button"
-          onClick={() => setActiveSpeedTab('OVERVIEW')}
-          className={`flex-1 py-1 px-1.5 flex items-center justify-center gap-1 font-semibold border-b-2 transition-colors ${
-            activeSpeedTab === 'OVERVIEW'
-              ? 'border-emerald-400 text-emerald-300 bg-emerald-500/10'
-              : 'border-transparent text-slate-400 hover:text-slate-200'
-          }`}
-        >
-          <Gauge className="w-3 h-3" />
-          <span>D3 Gauge</span>
-        </button>
-
-        <button
-          type="button"
           onClick={() => setActiveSpeedTab('TIMELINE')}
-          className={`flex-1 py-1 px-1.5 flex items-center justify-center gap-1 font-semibold border-b-2 transition-colors ${
+          className={`flex-1 py-1.5 px-1.5 flex items-center justify-center gap-1 font-semibold border-b-2 transition-colors cursor-pointer ${
             activeSpeedTab === 'TIMELINE'
               ? 'border-sky-400 text-sky-300 bg-sky-500/10'
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
           <Clock className="w-3 h-3" />
-          <span>24h Profile</span>
+          <span>24h Trend</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSpeedTab('OVERVIEW')}
+          className={`flex-1 py-1.5 px-1.5 flex items-center justify-center gap-1 font-semibold border-b-2 transition-colors cursor-pointer ${
+            activeSpeedTab === 'OVERVIEW'
+              ? 'border-emerald-400 text-emerald-300 bg-emerald-500/10'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Gauge className="w-3 h-3" />
+          <span>Speed Gauge</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveSpeedTab('BUSES')}
-          className={`flex-1 py-1 px-1.5 flex items-center justify-center gap-1 font-semibold border-b-2 transition-colors ${
+          className={`flex-1 py-1.5 px-1.5 flex items-center justify-center gap-1 font-semibold border-b-2 transition-colors cursor-pointer ${
             activeSpeedTab === 'BUSES'
               ? 'border-amber-400 text-amber-300 bg-amber-500/10'
               : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -1061,72 +794,214 @@ export const RouteSpeedAnalyticsPanel: React.FC<RouteSpeedAnalyticsPanelProps> =
           </div>
         )}
 
-        {/* Tab 2: D3 24h Historical Timeline Curve with Compare Historical Overlay */}
+        {/* Tab 1: Recharts 24-Hour Average Speed Trends Line Graph */}
         {activeSpeedTab === 'TIMELINE' && (
-          <div className="flex flex-col items-center justify-center w-full">
-            <svg
-              ref={timelineSvgRef}
-              width={310}
-              height={125}
-              className="overflow-visible"
-              aria-label="24-hour historical speed curve versus real-time speed"
-            />
+          <div className="flex flex-col w-full">
+            <div className="flex items-center justify-between px-1 mb-1.5 text-[10px]">
+              <span className="font-semibold text-slate-300">
+                Last 24h Avg Speed ({stats.routeShortName})
+              </span>
+              <span className="font-mono text-slate-400 tabular-nums">
+                mph · hourly
+              </span>
+            </div>
 
-            {/* Hover Tooltip Readout or Standard Legend */}
-            {hoveredHourPoint && compareHistorical ? (
-              <div className="w-full flex items-center justify-between text-[10px] font-mono px-2 pt-1.5 border-t border-slate-800/60 mt-1 bg-slate-900/60 rounded">
-                <span className="text-slate-300 font-semibold">
-                  {hoveredHourPoint.hourLabel}:
-                </span>
-                <span className="text-emerald-400">
-                  Today {hoveredHourPoint.todayEstimatedMph} mph
-                </span>
-                <span className="text-purple-300">
-                  LW {hoveredHourPoint.lastWeekMph} mph
-                </span>
-                <span
-                  className={
-                    hoveredHourPoint.todayEstimatedMph >= hoveredHourPoint.lastWeekMph
-                      ? 'text-emerald-400 font-bold'
-                      : 'text-rose-400 font-bold'
-                  }
+            <div
+              className="w-full h-[175px]"
+              role="img"
+              aria-label={`Last 24 hours average speed trend line graph for ${stats.routeShortName}`}
+            >
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart
+                  data={stats.last24hTrend}
+                  margin={{ top: 8, right: 10, left: -16, bottom: 2 }}
                 >
-                  {(hoveredHourPoint.todayEstimatedMph - hoveredHourPoint.lastWeekMph >= 0 ? '+' : '') +
-                    (hoveredHourPoint.todayEstimatedMph - hoveredHourPoint.lastWeekMph).toFixed(1)}{' '}
-                  mph
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1E293B" vertical={false} />
+                  <XAxis
+                    dataKey="timeLabel"
+                    interval={3}
+                    tick={{ fill: '#94A3B8', fontSize: 10 }}
+                    axisLine={{ stroke: '#334155' }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    domain={[0, trend24hSummary.yMax]}
+                    tick={{ fill: '#94A3B8', fontSize: 10 }}
+                    axisLine={false}
+                    tickLine={false}
+                    tickCount={5}
+                  />
+                  <ReferenceLine
+                    y={stats.historicalDailyAvgMph}
+                    stroke="#38BDF8"
+                    strokeDasharray="3 3"
+                    strokeOpacity={0.55}
+                  />
+                  <Tooltip
+                    content={({ active, payload }) => {
+                      if (!active || !payload || !payload.length) return null;
+                      const pt = payload[0]?.payload as RouteSpeed24hPoint | undefined;
+                      if (!pt) return null;
+                      const compareBase = compareHistorical ? pt.lastWeekMph : pt.historicalMph;
+                      const diff = Number((pt.avgSpeedMph - compareBase).toFixed(1));
+                      return (
+                        <div className="rounded-lg bg-slate-950/95 border border-slate-700/90 px-2.5 py-2 shadow-xl text-[11px] font-mono space-y-1">
+                          <div className="font-sans font-semibold text-slate-100 border-b border-slate-800 pb-1">
+                            {pt.fullTimeLabel}
+                          </div>
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-slate-400">24h Avg:</span>
+                            <span className="font-bold text-emerald-300">
+                              {pt.avgSpeedMph.toFixed(1)} mph
+                            </span>
+                          </div>
+                          {compareHistorical && (
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="text-slate-400">Last Week:</span>
+                              <span className="text-purple-300">
+                                {pt.lastWeekMph.toFixed(1)} mph
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-slate-400">Hist Base:</span>
+                            <span className="text-sky-300">
+                              {pt.historicalMph.toFixed(1)} mph
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-3 pt-0.5 border-t border-slate-800/80">
+                            <span className="text-slate-400">
+                              {compareHistorical ? 'vs LW:' : 'vs Hist:'}
+                            </span>
+                            <span
+                              className={`font-bold ${
+                                diff >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                              }`}
+                            >
+                              {diff >= 0 ? `+${diff.toFixed(1)}` : diff.toFixed(1)} mph
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    }}
+                  />
+                  <Line
+                    type="monotone"
+                    dataKey="historicalMph"
+                    name="Historical Avg"
+                    stroke="#38BDF8"
+                    strokeWidth={1.4}
+                    strokeDasharray="2 3"
+                    strokeOpacity={0.65}
+                    dot={false}
+                    activeDot={{ r: 3, fill: '#38BDF8', stroke: '#0F172A', strokeWidth: 1 }}
+                    isAnimationActive={false}
+                  />
+                  {compareHistorical && (
+                    <Line
+                      type="monotone"
+                      dataKey="lastWeekMph"
+                      name="Last Week"
+                      stroke="#C084FC"
+                      strokeWidth={1.8}
+                      strokeDasharray="5 3"
+                      dot={false}
+                      activeDot={{ r: 3.5, fill: '#C084FC', stroke: '#0F172A', strokeWidth: 1.5 }}
+                      isAnimationActive={false}
+                    />
+                  )}
+                  <Line
+                    type="monotone"
+                    dataKey="avgSpeedMph"
+                    name="Last 24h Avg"
+                    stroke={trendStrokeColor}
+                    strokeWidth={2.4}
+                    dot={(dotProps: any) => {
+                      if (!dotProps?.payload?.isCurrentHour) {
+                        return <g key={`empty-${dotProps.index}`} />;
+                      }
+                      return (
+                        <g key={`now-${dotProps.index}`}>
+                          <circle
+                            cx={dotProps.cx}
+                            cy={dotProps.cy}
+                            r={6}
+                            fill={trendStrokeColor}
+                            fillOpacity={0.28}
+                          />
+                          <circle
+                            cx={dotProps.cx}
+                            cy={dotProps.cy}
+                            r={3.5}
+                            fill={trendStrokeColor}
+                            stroke="#0F172A"
+                            strokeWidth={1.8}
+                          />
+                        </g>
+                      );
+                    }}
+                    activeDot={{
+                      r: 4.5,
+                      fill: trendStrokeColor,
+                      stroke: '#0F172A',
+                      strokeWidth: 2,
+                    }}
+                    isAnimationActive={false}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+
+            {/* 24h Summary Metrics Strip */}
+            <div className="w-full grid grid-cols-3 gap-1.5 pt-2 mt-1 border-t border-slate-800/70 text-center">
+              <div className="rounded-md bg-slate-900/70 border border-slate-800/80 px-1.5 py-1">
+                <div className="text-[9px] text-slate-400">24h Mean</div>
+                <div className="font-mono text-[11px] font-bold text-slate-100 tabular-nums">
+                  {trend24hSummary.avgMph.toFixed(1)} mph
+                </div>
+              </div>
+              <div className="rounded-md bg-slate-900/70 border border-slate-800/80 px-1.5 py-1">
+                <div className="text-[9px] text-slate-400">
+                  Peak ({trend24hSummary.peakPoint?.timeLabel ?? '--'})
+                </div>
+                <div className="font-mono text-[11px] font-bold text-emerald-400 tabular-nums">
+                  {trend24hSummary.peakPoint
+                    ? `${trend24hSummary.peakPoint.avgSpeedMph.toFixed(1)} mph`
+                    : '--'}
+                </div>
+              </div>
+              <div className="rounded-md bg-slate-900/70 border border-slate-800/80 px-1.5 py-1">
+                <div className="text-[9px] text-slate-400">
+                  Low ({trend24hSummary.lowPoint?.timeLabel ?? '--'})
+                </div>
+                <div className="font-mono text-[11px] font-bold text-rose-400 tabular-nums">
+                  {trend24hSummary.lowPoint
+                    ? `${trend24hSummary.lowPoint.avgSpeedMph.toFixed(1)} mph`
+                    : '--'}
+                </div>
+              </div>
+            </div>
+
+            {/* Compact Legend */}
+            <div className="w-full flex items-center justify-between text-[9px] text-slate-400 px-1 pt-1.5 mt-1 flex-wrap gap-x-2">
+              <span className="flex items-center gap-1 font-mono" style={{ color: trendStrokeColor }}>
+                <span
+                  className="w-2.5 h-0.5 inline-block"
+                  style={{ backgroundColor: trendStrokeColor }}
+                />
+                <span>24h Avg ({stats.realtimeAvgMph} now)</span>
+              </span>
+              {compareHistorical && (
+                <span className="flex items-center gap-1 text-purple-300 font-mono">
+                  <span className="w-2.5 h-0.5 bg-purple-400 inline-block border-b border-dashed" />
+                  <span>Last Week</span>
                 </span>
-              </div>
-            ) : (
-              <div className="w-full flex items-center justify-between text-[9px] text-slate-400 px-1 pt-1 border-t border-slate-800/60 mt-1 flex-wrap gap-x-2">
-                {compareHistorical ? (
-                  <>
-                    <span className="flex items-center gap-1 text-emerald-400 font-mono">
-                      <span className="w-2.5 h-0.5 bg-emerald-400 inline-block" />
-                      <span>Today ({stats.realtimeAvgMph} mph)</span>
-                    </span>
-                    <span className="flex items-center gap-1 text-purple-300 font-mono">
-                      <span className="w-2.5 h-0.5 bg-purple-400 inline-block border-b border-dashed" />
-                      <span>Last Week ({stats.lastWeekAvgMph} mph)</span>
-                    </span>
-                    <span className="flex items-center gap-1 text-sky-400/80 font-mono">
-                      <span className="w-2.5 h-0.5 bg-sky-400 inline-block border-b border-dotted" />
-                      <span>Hist Base</span>
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="flex items-center gap-1 text-sky-300">
-                      <span className="w-2 h-1 bg-sky-400/50 inline-block" />
-                      <span>Daily Speed Curve</span>
-                    </span>
-                    <span className="flex items-center gap-1 text-amber-400 font-mono">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />
-                      <span>Now: {stats.realtimeAvgMph} mph</span>
-                    </span>
-                  </>
-                )}
-              </div>
-            )}
+              )}
+              <span className="flex items-center gap-1 text-sky-400/80 font-mono">
+                <span className="w-2.5 h-0.5 bg-sky-400 inline-block border-b border-dotted" />
+                <span>Hist Base</span>
+              </span>
+            </div>
           </div>
         )}
 

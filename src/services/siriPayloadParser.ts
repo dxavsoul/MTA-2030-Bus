@@ -5,6 +5,7 @@ import {
   VehicleOccupancyInfo,
   VehicleOccupancyLevel,
 } from '../types/transit';
+import { snapVehicleToStreetCorridor } from '../data/precisionRouteShapes';
 
 /**
  * Standardized color specifications for vehicle occupancy levels.
@@ -361,6 +362,33 @@ export function normalizeSiriVehicleActivity(act: SiriVehicleActivity | any): Si
     },
   }));
 
+  const rawLat = Number(mvj.VehicleLocation?.Latitude ?? 40.732);
+  const rawLng = Number(mvj.VehicleLocation?.Longitude ?? -73.935);
+  const rawBearing =
+    typeof mvj.Bearing === 'number' && Number.isFinite(mvj.Bearing) ? mvj.Bearing : 0;
+
+  const routeKey =
+    lineRef && lineRef !== 'MTA NYCT_UNKNOWN' ? lineRef : publishedLineName;
+  const snap = snapVehicleToStreetCorridor(routeKey, directionRef, rawLat, rawLng, 60);
+
+  const alignedLat = snap.snapped && snap.distanceMeters > 0.25 ? snap.lat : rawLat;
+  const alignedLng = snap.snapped && snap.distanceMeters > 0.25 ? snap.lng : rawLng;
+
+  let alignedBearing = rawBearing;
+  if (snap.snapped && snap.tangentBearing !== null) {
+    const hasExplicitBearing =
+      typeof mvj.Bearing === 'number' && Number.isFinite(mvj.Bearing) && rawBearing !== 0;
+    if (!hasExplicitBearing) {
+      alignedBearing = snap.tangentBearing;
+    } else if (snap.distanceMeters > 0.25 && snap.distanceMeters <= 35) {
+      // Smoothly align drifted GPS compass heading to street tangent when traveling in the same direction
+      const angularDiff = Math.abs((((rawBearing - snap.tangentBearing + 540) % 360) - 180));
+      if (angularDiff > 12 && angularDiff < 105) {
+        alignedBearing = snap.tangentBearing;
+      }
+    }
+  }
+
   return {
     ...act,
     RecordedAtTime: normalizeSiriString(act?.RecordedAtTime, new Date().toISOString()),
@@ -376,10 +404,10 @@ export function normalizeSiriVehicleActivity(act: SiriVehicleActivity | any): Si
       DestinationName: destinationName,
       VehicleRef: vehicleRef,
       BlockRef: normalizeSiriString(mvj.BlockRef, ''),
-      Bearing: typeof mvj.Bearing === 'number' ? mvj.Bearing : 0,
+      Bearing: alignedBearing,
       VehicleLocation: {
-        Longitude: Number(mvj.VehicleLocation?.Longitude ?? -73.935),
-        Latitude: Number(mvj.VehicleLocation?.Latitude ?? 40.732),
+        Longitude: alignedLng,
+        Latitude: alignedLat,
       },
       MonitoredCall: monitoredCall,
       OnwardCalls: {

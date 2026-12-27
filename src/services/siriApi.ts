@@ -14,8 +14,12 @@ export {
   normalizeSiriVehicleMonitoringResponse,
   OCCUPANCY_COLOR_MAP,
 } from './siriPayloadParser';
-import { normalizeSiriVehicleMonitoringResponse } from './siriPayloadParser';
+import {
+  normalizeSiriVehicleActivity,
+  normalizeSiriVehicleMonitoringResponse,
+} from './siriPayloadParser';
 export type { OccupancyFleetSummary } from './siriPayloadParser';
+export { snapVehicleToStreetCorridor } from '../data/precisionRouteShapes';
 
 export interface SiriVehicleMonitoringParams {
   depotId?: string;
@@ -74,7 +78,18 @@ export async function fetchSiriMonitoredVehicleJourney(
     throw new Error(`SIRI MonitoredVehicleJourney request failed: ${response.status}`);
   }
 
-  return response.json();
+  const trace: SiriMonitoredJourneyTraceResponse = await response.json();
+  if (trace?.MonitoredVehicleJourney) {
+    const normalized = normalizeSiriVehicleActivity({
+      RecordedAtTime: trace.RecordedAtTime,
+      MonitoredVehicleJourney: trace.MonitoredVehicleJourney,
+    });
+    return {
+      ...trace,
+      MonitoredVehicleJourney: normalized.MonitoredVehicleJourney,
+    };
+  }
+  return trace;
 }
 
 export async function fetchMtaDepotsAndRoutes(): Promise<{

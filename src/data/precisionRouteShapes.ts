@@ -1,4 +1,5 @@
 import type { LatLngPoint } from '../types/transit.ts';
+import { GTFS_PRECISION_ROUTES } from './gtfsPrecisionRoutes.ts';
 
 /**
  * Calculates Great-Circle distance in meters between two lat/lng coordinates.
@@ -309,143 +310,14 @@ export const RAW_PRECISION_STREET_PATHS: Record<string, LatLngPoint[]> = {
     { lat: 40.6212, lng: -74.0315 }, // 4th Ave & Shore Road (Fort Hamilton / Verrazzano Overlook)
   ],
 
-  // B38: Downtown Brooklyn Cadman Plaza - Fulton St - DeKalb Ave / Lafayette Ave - Seneca Ave - Ridgewood Metropolitan Ave
-  'MTA NYCT_B38': [
-    { lat: 40.6962, lng: -73.9908 }, // Cadman Plaza West & Tillary St (Downtown Brooklyn Terminal)
-    { lat: 40.6938, lng: -73.9902 }, // Court St & Joralemon St (Borough Hall 2/3/4/5/R)
-    { lat: 40.6922, lng: -73.9875 }, // Fulton St & Jay St (Jay St-MetroTech A/C/F/R)
-    { lat: 40.6905, lng: -73.9845 }, // Fulton St & Hoyt St
-    { lat: 40.6888, lng: -73.9812 }, // DeKalb Ave & Flatbush Ave Ext (DeKalb Ave B/Q/R)
-    { lat: 40.6880, lng: -73.9780 }, // Lafayette Ave & Rockwell Pl (BAM / Fort Greene)
-    { lat: 40.6885, lng: -73.9735 }, // DeKalb Ave & Cumberland St (Fort Greene Park)
-    { lat: 40.6892, lng: -73.9685 }, // DeKalb Ave & Vanderbilt Ave
-    { lat: 40.6895, lng: -73.9635 }, // DeKalb Ave & Washington Ave (Pratt Institute)
-    { lat: 40.6898, lng: -73.9602 }, // DeKalb Ave & Classon Ave (Classon Ave G Subway)
-    { lat: 40.6904, lng: -73.9562 }, // DeKalb Ave & Bedford Ave
-    { lat: 40.6912, lng: -73.9515 }, // DeKalb Ave & Nostrand Ave (Bedford-Nostrand G Subway)
-    { lat: 40.6920, lng: -73.9475 }, // DeKalb Ave & Marcy Ave
-    { lat: 40.6928, lng: -73.9445 }, // DeKalb Ave & Tompkins Ave
-    { lat: 40.6938, lng: -73.9395 }, // DeKalb Ave & Throop Ave
-    { lat: 40.6945, lng: -73.9355 }, // DeKalb Ave & Marcus Garvey Blvd
-    { lat: 40.6952, lng: -73.9312 }, // DeKalb Ave & Broadway (Kosciuszko St J Subway)
-    { lat: 40.6968, lng: -73.9272 }, // DeKalb Ave & Bushwick Ave
-    { lat: 40.7002, lng: -73.9225 }, // DeKalb Ave & Wilson Ave
-    { lat: 40.7022, lng: -73.9198 }, // DeKalb Ave & Knickerbocker Ave (DeKalb Ave L Subway)
-    { lat: 40.7038, lng: -73.9175 }, // Wyckoff Ave & Stanhope St
-    { lat: 40.7018, lng: -73.9112 }, // Seneca Ave & Cornelia St (Seneca Ave M Subway)
-    { lat: 40.7035, lng: -73.9082 }, // Seneca Ave & Myrtle Ave (Ridgewood)
-    { lat: 40.7068, lng: -73.9058 }, // Seneca Ave & Catalpa Ave
-    { lat: 40.7112, lng: -73.9042 }, // Metropolitan Ave & Starr St (Ridgewood Terminal)
-  ],
+  // B38: Official MTA GTFS directional geometry (Downtown Brooklyn Tillary St / Cadman Plaza - DeKalb Ave / Lafayette Ave - Seneca Ave - Ridgewood Metropolitan Ave)
+  'MTA NYCT_B38': GTFS_PRECISION_ROUTES['MTA NYCT_B38'].shapePoints['0'],
 
-  // B39: Washington Plaza (Williamsburg Bridge Plaza) - Williamsburg Bridge - Lower East Side Delancey & Allen St
-  'MTA NYCT_B39': [
-    { lat: 40.7095, lng: -73.9592 }, // Washington Plaza (Williamsburg Bridge Plaza Lane 1)
-    { lat: 40.7098, lng: -73.9610 }, // Roebling St & South 5th St Bridge Approach
-    { lat: 40.7102, lng: -73.9628 }, // Williamsburg Bridge Brooklyn Portal
-    { lat: 40.7120, lng: -73.9680 }, // Williamsburg Bridge East Main Tower
-    { lat: 40.7135, lng: -73.9725 }, // Williamsburg Bridge Center Span (Over East River)
-    { lat: 40.7152, lng: -73.9775 }, // Williamsburg Bridge West Main Tower
-    { lat: 40.7168, lng: -73.9838 }, // Delancey St & Clinton St (Manhattan Bridge Portal)
-    { lat: 40.7175, lng: -73.9860 }, // Delancey St & Norfolk St
-    { lat: 40.7182, lng: -73.9878 }, // Delancey St & Essex St (Delancey-Essex F/M/J/Z Subway)
-    { lat: 40.7186, lng: -73.9895 }, // Delancey St & Orchard St
-    { lat: 40.7190, lng: -73.9912 }, // Delancey St & Allen St (Lower East Side Terminal)
-  ],
+  // B39: Official MTA GTFS directional geometry (Lower East Side Allen St / Delancey St - Williamsburg Bridge - Washington Plaza)
+  'MTA NYCT_B39': GTFS_PRECISION_ROUTES['MTA NYCT_B39'].shapePoints['0'],
 
-  // B62 (Official MTA GTFS B620089 - Direction 0: Downtown Brooklyn Smith St/Livingston St -> Astoria 27 Av/2 St)
-  // Exact streets: Smith St -> Jay St -> Tillary St -> Gold St -> York St -> Navy St -> Park Ave -> Classon Ave -> Kent Ave -> Wythe Ave -> Division Ave -> Havemeyer St -> Broadway -> Bedford Ave -> Nassau Ave -> Manhattan Ave -> Green St -> McGuinness Blvd -> Pulaski Bridge -> Jackson Ave -> 21 St -> 30 Ave -> 8 St -> 27 Ave
-  'MTA NYCT_B62': [
-    { lat: 40.690720, lng: -73.987748 },
-    { lat: 40.691432, lng: -73.987329 },
-    { lat: 40.692952, lng: -73.987239 },
-    { lat: 40.696052, lng: -73.987139 },
-    { lat: 40.695902, lng: -73.983209 },
-    { lat: 40.697512, lng: -73.983119 },
-    { lat: 40.699382, lng: -73.982949 },
-    { lat: 40.701362, lng: -73.982849 },
-    { lat: 40.701332, lng: -73.981149 },
-    { lat: 40.701302, lng: -73.981009 },
-    { lat: 40.701252, lng: -73.980879 },
-    { lat: 40.701002, lng: -73.980559 },
-    { lat: 40.700782, lng: -73.980419 },
-    { lat: 40.700572, lng: -73.980389 },
-    { lat: 40.699922, lng: -73.980439 },
-    { lat: 40.699692, lng: -73.980489 },
-    { lat: 40.698242, lng: -73.980549 },
-    { lat: 40.697412, lng: -73.980519 },
-    { lat: 40.696482, lng: -73.980409 },
-    { lat: 40.696192, lng: -73.980339 },
-    { lat: 40.696162, lng: -73.978859 },
-    { lat: 40.695962, lng: -73.974509 },
-    { lat: 40.695672, lng: -73.966359 },
-    { lat: 40.695562, lng: -73.964749 },
-    { lat: 40.695572, lng: -73.964449 },
-    { lat: 40.696032, lng: -73.963029 },
-    { lat: 40.696182, lng: -73.961589 },
-    { lat: 40.697922, lng: -73.961959 },
-    { lat: 40.698752, lng: -73.961749 },
-    { lat: 40.698982, lng: -73.961659 },
-    { lat: 40.699162, lng: -73.961489 },
-    { lat: 40.699492, lng: -73.961069 },
-    { lat: 40.700462, lng: -73.962549 },
-    { lat: 40.701512, lng: -73.963849 },
-    { lat: 40.702462, lng: -73.962409 },
-    { lat: 40.702532, lng: -73.962559 },
-    { lat: 40.702962, lng: -73.964309 },
-    { lat: 40.703082, lng: -73.964459 },
-    { lat: 40.704912, lng: -73.966409 },
-    { lat: 40.705042, lng: -73.966509 },
-    { lat: 40.706992, lng: -73.967299 },
-    { lat: 40.707532, lng: -73.964319 },
-    { lat: 40.707702, lng: -73.963209 },
-    { lat: 40.707382, lng: -73.959969 },
-    { lat: 40.707962, lng: -73.959819 },
-    { lat: 40.708902, lng: -73.959229 },
-    { lat: 40.709092, lng: -73.959879 },
-    { lat: 40.709372, lng: -73.960619 },
-    { lat: 40.710202, lng: -73.963129 },
-    { lat: 40.710282, lng: -73.963879 },
-    { lat: 40.710542, lng: -73.963789 },
-    { lat: 40.714492, lng: -73.961299 },
-    { lat: 40.723472, lng: -73.951649 },
-    { lat: 40.723752, lng: -73.950769 },
-    { lat: 40.728112, lng: -73.953279 },
-    { lat: 40.729482, lng: -73.953959 },
-    { lat: 40.730182, lng: -73.954229 },
-    { lat: 40.730872, lng: -73.954389 },
-    { lat: 40.733732, lng: -73.954839 },
-    { lat: 40.733982, lng: -73.952169 },
-    { lat: 40.735392, lng: -73.952549 },
-    { lat: 40.737492, lng: -73.952879 },
-    { lat: 40.738012, lng: -73.952899 },
-    { lat: 40.738412, lng: -73.952809 },
-    { lat: 40.742692, lng: -73.951379 },
-    { lat: 40.742822, lng: -73.951279 },
-    { lat: 40.742882, lng: -73.951159 },
-    { lat: 40.743332, lng: -73.951059 },
-    { lat: 40.744642, lng: -73.948529 },
-    { lat: 40.748842, lng: -73.947119 },
-    { lat: 40.749082, lng: -73.947029 },
-    { lat: 40.749172, lng: -73.946959 },
-    { lat: 40.750652, lng: -73.945689 },
-    { lat: 40.752021, lng: -73.944308 },
-    { lat: 40.753982, lng: -73.942419 },
-    { lat: 40.759952, lng: -73.936809 },
-    { lat: 40.762822, lng: -73.933979 },
-    { lat: 40.766052, lng: -73.930869 },
-    { lat: 40.768232, lng: -73.929159 },
-    { lat: 40.769872, lng: -73.927789 },
-    { lat: 40.771452, lng: -73.931249 },
-    { lat: 40.772022, lng: -73.932179 },
-    { lat: 40.772172, lng: -73.932519 },
-    { lat: 40.772322, lng: -73.932719 },
-    { lat: 40.772402, lng: -73.932789 },
-    { lat: 40.772692, lng: -73.932679 },
-    { lat: 40.774212, lng: -73.931819 },
-    { lat: 40.774692, lng: -73.933399 },
-    { lat: 40.775272, lng: -73.935167 },
-  ],
+  // B62: Official MTA GTFS directional geometry (Downtown Brooklyn Smith St - Navy Yard Park Ave - Williamsburg Bedford/Driggs - Greenpoint Manhattan Ave - Pulaski Bridge - LIC 21st St - Astoria 27th Ave)
+  'MTA NYCT_B62': GTFS_PRECISION_ROUTES['MTA NYCT_B62'].shapePoints['0'],
 
   // ==========================================
   // QUEENS CORRIDORS
@@ -518,205 +390,14 @@ export const RAW_PRECISION_STREET_PATHS: Record<string, LatLngPoint[]> = {
     { lat: 40.7024, lng: -73.8012 }, // Archer Ave & Sutphin Blvd (Jamaica Station)
   ],
 
-  // Q59: Williamsburg Bridge Plaza - Broadway - Kent Ave - Grand St - Metropolitan Ave - Union Ave - Grand St - Grand St Bridge - Grand Ave - Queens Blvd - Rego Park (63rd Dr)
-  'MTA NYCT_Q59': [
-    // Williamsburg Bridge Plaza -> Broadway Westbound -> Kent Ave Northbound
-    { lat: 40.709311, lng: -73.960519 },
-    { lat: 40.709704, lng: -73.961664 },
-    { lat: 40.709894, lng: -73.962223 },
-    { lat: 40.710196, lng: -73.963107 },
-    { lat: 40.710215, lng: -73.963165 },
-    { lat: 40.710361, lng: -73.963982 },
-    { lat: 40.710513, lng: -73.965398 },
-    { lat: 40.710654, lng: -73.966633 },
-    { lat: 40.710678, lng: -73.966861 },
-    { lat: 40.710842, lng: -73.968370 },
-    { lat: 40.710856, lng: -73.968488 },
-    // Kent Ave Northbound (South Williamsburg Waterfront to Grand St)
-    { lat: 40.710896, lng: -73.968475 },
-    { lat: 40.711860, lng: -73.968043 },
-    { lat: 40.711917, lng: -73.968017 },
-    { lat: 40.712655, lng: -73.967681 },
-    { lat: 40.713240, lng: -73.967418 },
-    { lat: 40.713858, lng: -73.967147 },
-    { lat: 40.714670, lng: -73.966780 },
-    { lat: 40.715478, lng: -73.966416 },
-    { lat: 40.715869, lng: -73.966235 },
-    { lat: 40.716201, lng: -73.966072 },
-    // Grand St Eastbound (Kent Ave to Roebling St)
-    { lat: 40.716181, lng: -73.966002 },
-    { lat: 40.715763, lng: -73.964567 },
-    { lat: 40.715579, lng: -73.963924 },
-    { lat: 40.715141, lng: -73.962864 },
-    { lat: 40.714535, lng: -73.961368 },
-    { lat: 40.713922, lng: -73.959885 },
-    { lat: 40.713349, lng: -73.958450 },
-    { lat: 40.713302, lng: -73.958328 },
-    // Roebling St -> Metropolitan Ave -> Union Ave (BQE Underpass Routing)
-    { lat: 40.713372, lng: -73.958282 },
-    { lat: 40.714441, lng: -73.957637 },
-    { lat: 40.714499, lng: -73.957534 },
-    { lat: 40.714456, lng: -73.957366 },
-    { lat: 40.714159, lng: -73.956210 },
-    { lat: 40.714081, lng: -73.955927 },
-    { lat: 40.714078, lng: -73.954773 },
-    { lat: 40.714069, lng: -73.953640 },
-    { lat: 40.714065, lng: -73.952563 },
-    { lat: 40.714067, lng: -73.951629 },
-    { lat: 40.713988, lng: -73.951621 },
-    { lat: 40.713108, lng: -73.951452 },
-    { lat: 40.711758, lng: -73.951238 },
-    { lat: 40.710961, lng: -73.951119 },
-    // Grand St Eastbound (Union Ave -> Lorimer -> Graham -> Bushwick -> Vandervoort -> Newtown Creek)
-    { lat: 40.710970, lng: -73.951002 },
-    { lat: 40.711132, lng: -73.949291 },
-    { lat: 40.711316, lng: -73.947332 },
-    { lat: 40.711443, lng: -73.945992 },
-    { lat: 40.711599, lng: -73.944353 },
-    { lat: 40.711793, lng: -73.942314 },
-    { lat: 40.711951, lng: -73.940796 },
-    { lat: 40.711989, lng: -73.940577 },
-    { lat: 40.712501, lng: -73.938471 },
-    { lat: 40.712794, lng: -73.937253 },
-    { lat: 40.713076, lng: -73.936083 },
-    { lat: 40.713369, lng: -73.934891 },
-    { lat: 40.713711, lng: -73.933493 },
-    { lat: 40.714010, lng: -73.932332 },
-    { lat: 40.714328, lng: -73.931069 },
-    { lat: 40.714444, lng: -73.930576 },
-    { lat: 40.714415, lng: -73.930480 },
-    { lat: 40.714209, lng: -73.928750 },
-    { lat: 40.714051, lng: -73.927166 },
-    // Grand Street Bridge over Newtown Creek into Maspeth, Queens
-    { lat: 40.713978, lng: -73.926302 },
-    { lat: 40.714113, lng: -73.926365 },
-    { lat: 40.714889, lng: -73.926701 },
-    { lat: 40.715401, lng: -73.926926 },
-    // Grand Avenue Eastbound (Maspeth Grand Ave Depot -> Maspeth Village -> LIE -> Elmhurst)
-    { lat: 40.715417, lng: -73.926847 },
-    { lat: 40.715730, lng: -73.925677 },
-    { lat: 40.716152, lng: -73.924070 },
-    { lat: 40.716606, lng: -73.922319 },
-    { lat: 40.716716, lng: -73.921853 },
-    { lat: 40.717294, lng: -73.919744 },
-    { lat: 40.717712, lng: -73.918237 },
-    { lat: 40.718093, lng: -73.916848 },
-    { lat: 40.718464, lng: -73.915509 },
-    { lat: 40.718766, lng: -73.914424 },
-    { lat: 40.719051, lng: -73.913398 },
-    { lat: 40.719348, lng: -73.912321 },
-    { lat: 40.719645, lng: -73.911243 },
-    { lat: 40.720139, lng: -73.909464 },
-    { lat: 40.720432, lng: -73.908390 },
-    { lat: 40.720973, lng: -73.906856 },
-    { lat: 40.721345, lng: -73.905817 },
-    { lat: 40.721739, lng: -73.904717 },
-    { lat: 40.722642, lng: -73.902195 },
-    { lat: 40.722668, lng: -73.902125 },
-    { lat: 40.722764, lng: -73.901722 },
-    { lat: 40.722673, lng: -73.901577 },
-    { lat: 40.722618, lng: -73.901504 },
-    { lat: 40.722662, lng: -73.901431 },
-    { lat: 40.723167, lng: -73.900617 },
-    { lat: 40.723527, lng: -73.899920 },
-    { lat: 40.724094, lng: -73.898825 },
-    { lat: 40.724921, lng: -73.897204 },
-    { lat: 40.725270, lng: -73.896507 },
-    { lat: 40.725828, lng: -73.895481 },
-    { lat: 40.726336, lng: -73.894611 },
-    { lat: 40.726547, lng: -73.894317 },
-    { lat: 40.727156, lng: -73.893329 },
-    { lat: 40.727431, lng: -73.892946 },
-    { lat: 40.727796, lng: -73.892214 },
-    { lat: 40.728286, lng: -73.891301 },
-    { lat: 40.728424, lng: -73.891045 },
-    { lat: 40.729260, lng: -73.890214 },
-    { lat: 40.729691, lng: -73.889745 },
-    { lat: 40.729829, lng: -73.889242 },
-    { lat: 40.730082, lng: -73.888118 },
-    { lat: 40.730317, lng: -73.887056 },
-    { lat: 40.730420, lng: -73.886700 },
-    { lat: 40.730916, lng: -73.885641 },
-    { lat: 40.731020, lng: -73.885447 },
-    { lat: 40.731145, lng: -73.885324 },
-    { lat: 40.731870, lng: -73.884841 },
-    { lat: 40.733095, lng: -73.884109 },
-    { lat: 40.733649, lng: -73.883729 },
-    { lat: 40.733917, lng: -73.883476 },
-    { lat: 40.734834, lng: -73.882174 },
-    { lat: 40.735530, lng: -73.881164 },
-    { lat: 40.735622, lng: -73.880991 },
-    { lat: 40.736011, lng: -73.879537 },
-    { lat: 40.736277, lng: -73.878508 },
-    { lat: 40.736427, lng: -73.878007 },
-    { lat: 40.736587, lng: -73.877828 },
-    // Queens Boulevard Eastbound (Grand Ave-Newtown M/R -> Woodhaven Blvd / Queens Center Mall -> Rego Park 63rd Dr)
-    { lat: 40.736544, lng: -73.877722 },
-    { lat: 40.736378, lng: -73.877437 },
-    { lat: 40.735550, lng: -73.876276 },
-    { lat: 40.735038, lng: -73.875536 },
-    { lat: 40.734595, lng: -73.874691 },
-    { lat: 40.734224, lng: -73.873703 },
-    { lat: 40.733771, lng: -73.872087 },
-    { lat: 40.733447, lng: -73.871010 },
-    { lat: 40.733160, lng: -73.870037 },
-    { lat: 40.733020, lng: -73.869515 },
-    { lat: 40.732660, lng: -73.868584 },
-    { lat: 40.732505, lng: -73.868260 },
-    { lat: 40.732428, lng: -73.867310 },
-    { lat: 40.731995, lng: -73.866569 },
-    { lat: 40.731658, lng: -73.865973 },
-    { lat: 40.731324, lng: -73.865051 },
-    { lat: 40.731110, lng: -73.864472 },
-  ],
+  // Q59: Official MTA GTFS directional geometry (Williamsburg Bridge Plaza - Kent Ave Waterfront - Grand St - Grand St Bridge - Grand Ave - Queens Blvd 62 Dr / Rego Park)
+  'MTA NYCT_Q59': GTFS_PRECISION_ROUTES['MTA NYCT_Q59'].shapePoints['0'],
 
-  // Q29: Glendale (81st St & Myrtle Ave -> Left on 78th Ave -> Right on 80th St) - Middle Village (Dry Harbor Rd) - Woodhaven Blvd / Queens Center Mall - 90th St - Hampton St - Elmhurst - Jackson Heights (82nd St)
-  'MTA NYCT_Q29': [
-    { lat: 40.70305, lng: -73.86725 }, // 81st St & Myrtle Ave (Glendale South Terminal - Start on 81st St)
-    { lat: 40.70385, lng: -73.86742 }, // 81st St Midblock Northbound (Dry Harbor Playground East)
-    { lat: 40.70468, lng: -73.86760 }, // 81st St & 78th Ave (Left Turn onto 78th Ave Westbound)
-    { lat: 40.70461, lng: -73.86847 }, // 78th Ave & 80th St (Right Turn onto 80th St Northbound)
-    { lat: 40.70537, lng: -73.86860 }, // 80th St & 77th Rd (Glendale)
-    { lat: 40.70741, lng: -73.86923 }, // 80th St & 77th Ave (Atlas Park South)
-    { lat: 40.70833, lng: -73.86978 }, // 80th St & Cooper Ave (The Shops at Atlas Park)
-    { lat: 40.70944, lng: -73.87019 }, // 80th St & 71st Ave (Atlas Park North / LIRR Overpass)
-    { lat: 40.71058, lng: -73.87063 }, // 80th St & 70th Ave
-    { lat: 40.71125, lng: -73.87095 }, // 80th St & 69th Rd
-    { lat: 40.71251, lng: -73.87154 }, // 80th St & Metropolitan Ave (Middle Village)
-    { lat: 40.71428, lng: -73.87170 }, // 80th St & 68th Ave
-    { lat: 40.71607, lng: -73.87209 }, // 80th St & Furmanville Ave
-    { lat: 40.71783, lng: -73.87237 }, // Dry Harbor Rd & Juniper Valley Rd (Juniper Valley Park)
-    { lat: 40.71934, lng: -73.87304 }, // Dry Harbor Rd & Juniper Blvd North
-    { lat: 40.72048, lng: -73.87359 }, // Dry Harbor Rd & Penelope Ave (Middle Village)
-    { lat: 40.72220, lng: -73.87416 }, // Dry Harbor Rd & 64th Rd
-    { lat: 40.72288, lng: -73.87432 }, // Dry Harbor Rd & Eliot Ave
-    { lat: 40.72380, lng: -73.87380 }, // Dry Harbor Rd & 63rd Dr
-    { lat: 40.72485, lng: -73.87310 }, // Dry Harbor Rd & Caldwell Ave
-    { lat: 40.72530, lng: -73.87280 }, // Dry Harbor Rd & 82nd Pl
-    { lat: 40.72680, lng: -73.87182 }, // Dry Harbor Rd & 63rd Ave
-    { lat: 40.72785, lng: -73.87108 }, // Dry Harbor Rd & Woodhaven Blvd (Rego Park / Middle Village)
-    { lat: 40.72975, lng: -73.87144 }, // Woodhaven Blvd & 61st Rd
-    { lat: 40.73113, lng: -73.87171 }, // Woodhaven Blvd & Long Island Expressway (Horace Harding Expy)
-    { lat: 40.73256, lng: -73.87100 }, // Woodhaven Blvd & 59th Ave
-    { lat: 40.73325, lng: -73.87179 }, // Woodhaven Blvd & Hoffman Dr (Queens Center Mall South)
-    { lat: 40.73398, lng: -73.87223 }, // Queens Blvd & Woodhaven Blvd (Queens Center Mall M/R Subway)
-    { lat: 40.73474, lng: -73.87226 }, // 90th St & 58th Ave (Queens Center Mall North)
-    { lat: 40.73606, lng: -73.87279 }, // 90th St & 57th Ave (Elmhurst)
-    { lat: 40.73743, lng: -73.87330 }, // 90th St & 56th Ave
-    { lat: 40.73880, lng: -73.87384 }, // 90th St & 55th Ave / Justice Ave
-    { lat: 40.74016, lng: -73.87436 }, // 90th St & 52nd Ave
-    { lat: 40.74131, lng: -73.87477 }, // 90th St & Corona Ave / 51st Ave
-    { lat: 40.74331, lng: -73.87457 }, // 90th St / Hampton St & 43rd Ave
-    { lat: 40.74427, lng: -73.87675 }, // Hampton St & Whitney Ave (Elmhurst)
-    { lat: 40.74500, lng: -73.87839 }, // Hampton St & Lamont Ave
-    { lat: 40.74584, lng: -73.88028 }, // Hampton St & Britton Ave
-    { lat: 40.74690, lng: -73.88266 }, // Hampton St & Elmhurst Ave
-    { lat: 40.74704, lng: -73.88299 }, // Hampton St & Baxter Ave (Elmhurst Ave M/R Subway)
-    { lat: 40.74642, lng: -73.88340 }, // Baxter Ave & Broadway (Elmhurst Hospital)
-    { lat: 40.74606, lng: -73.88368 }, // Baxter Ave & 82nd St (NYC Health + Hospitals / Elmhurst)
-    { lat: 40.74805, lng: -73.88401 }, // 82nd St & Roosevelt Ave (82nd St–Jackson Heights 7 Subway)
-    { lat: 40.74976, lng: -73.88431 }, // 82nd St & 37th Ave (Jackson Heights Terminal)
-  ],
+  // Q39: Official MTA GTFS directional geometry (Glendale 60 Ln / Saint Felix Ave - Forest Ave - 58 St - 48 Ave - Long Island City Queens Plaza)
+  'MTA NYCT_Q39': GTFS_PRECISION_ROUTES['MTA NYCT_Q39'].shapePoints['0'],
+
+  // Q29: Official MTA GTFS directional geometry (Glendale 81 St / Myrtle Ave - 80 St - Dry Harbor Rd - Woodhaven Blvd - 90 St - Hampton St - Jackson Heights 82 St)
+  'MTA NYCT_Q29': GTFS_PRECISION_ROUTES['MTA NYCT_Q29'].shapePoints['0'],
 
   // Q67: Long Island City (Court Sq / Jackson Ave / 21st St) - Borden Ave - Laurel Hill Blvd - Queens-Midtown Expy Service Rd - 55th Ave - Maurice Ave / 65th Pl - Maspeth (69th St & Grand Ave) - Middle Village / Ridgewood (Metropolitan Ave & Fresh Pond Rd)
   'MTA NYCT_Q67': [
@@ -845,147 +526,11 @@ export const RAW_PRECISION_STREET_PATHS: Record<string, LatLngPoint[]> = {
     { lat: 40.6615, lng: -73.9618 }, // Lincoln Rd & Ocean Ave (Prospect Park B/Q/S Subway Terminal)
   ],
 
-  // B24: Greenpoint (West St & Greenpoint Ave) to Washington Plaza (Williamsburg Bridge Plaza) via Greenpoint Ave, 48th St (Sunnyside), Kosciuszko Bridge / BQE, Meeker Ave, Kingsland Ave, Woodpoint Rd, Metropolitan Ave, Marcy Ave & Broadway
-  'MTA NYCT_B24': [
-    // Greenpoint Ave Eastbound (West St -> Franklin St -> Manhattan Ave -> McGuinness Blvd -> Kingsland Ave -> Greenpoint Ave Bridge)
-    { lat: 40.729731, lng: -73.959226 },
-    { lat: 40.729888, lng: -73.957595 },
-    { lat: 40.730188, lng: -73.954440 },
-    { lat: 40.730472, lng: -73.951426 },
-    { lat: 40.730778, lng: -73.948360 },
-    { lat: 40.730816, lng: -73.948159 },
-    { lat: 40.731610, lng: -73.945940 },
-    { lat: 40.732521, lng: -73.943373 },
-    { lat: 40.732658, lng: -73.942807 },
-    { lat: 40.732816, lng: -73.941802 },
-    { lat: 40.732875, lng: -73.941541 },
-    { lat: 40.732990, lng: -73.941153 },
-    { lat: 40.733519, lng: -73.939691 },
-    { lat: 40.733620, lng: -73.939440 },
-    { lat: 40.734066, lng: -73.938539 },
-    { lat: 40.734277, lng: -73.938183 },
-    { lat: 40.734366, lng: -73.938066 },
-    { lat: 40.734370, lng: -73.937821 },
-    { lat: 40.734629, lng: -73.937289 },
-    // Greenpoint Ave Bridge (J.J. Byrne Memorial Bridge over Newtown Creek) -> Sunnyside, Queens
-    { lat: 40.735130, lng: -73.935970 },
-    { lat: 40.736282, lng: -73.932848 },
-    { lat: 40.737508, lng: -73.930052 },
-    { lat: 40.738653, lng: -73.927116 },
-    { lat: 40.740474, lng: -73.922945 },
-    { lat: 40.741375, lng: -73.920951 },
-    { lat: 40.741985, lng: -73.919526 },
-    { lat: 40.742224, lng: -73.918819 },
-    { lat: 40.742801, lng: -73.916921 },
-    // 48th Street Southbound (Sunnyside -> Calvary Cemetery -> Queens-Midtown Expy)
-    { lat: 40.742690, lng: -73.916920 },
-    { lat: 40.741034, lng: -73.917248 },
-    { lat: 40.740869, lng: -73.917255 },
-    { lat: 40.739100, lng: -73.917610 },
-    { lat: 40.735433, lng: -73.918342 },
-    // Queens-Midtown Expressway / Laurel Hill Blvd / BQE / Kosciuszko Bridge Westbound
-    { lat: 40.735380, lng: -73.919216 },
-    { lat: 40.735348, lng: -73.920146 },
-    { lat: 40.735398, lng: -73.920931 },
-    { lat: 40.735638, lng: -73.923061 },
-    { lat: 40.734945, lng: -73.923241 },
-    { lat: 40.734594, lng: -73.923432 },
-    { lat: 40.734338, lng: -73.923668 },
-    { lat: 40.733689, lng: -73.924503 },
-    { lat: 40.733568, lng: -73.924634 },
-    { lat: 40.733278, lng: -73.924878 },
-    { lat: 40.732988, lng: -73.925081 },
-    { lat: 40.731656, lng: -73.925874 },
-    { lat: 40.731226, lng: -73.926035 },
-    { lat: 40.729971, lng: -73.926873 },
-    { lat: 40.729488, lng: -73.927242 },
-    { lat: 40.729212, lng: -73.927487 },
-    { lat: 40.728865, lng: -73.927844 },
-    { lat: 40.726814, lng: -73.930178 },
-    { lat: 40.726469, lng: -73.930594 },
-    { lat: 40.726112, lng: -73.931114 },
-    { lat: 40.725847, lng: -73.931585 },
-    { lat: 40.725615, lng: -73.932091 },
-    { lat: 40.725464, lng: -73.932498 },
-    { lat: 40.725384, lng: -73.932755 },
-    { lat: 40.725232, lng: -73.933506 },
-    { lat: 40.724892, lng: -73.934874 },
-    // Meeker Avenue Westbound (Apollo St -> Morgan Ave -> Kingsland Ave)
-    { lat: 40.724232, lng: -73.937437 },
-    { lat: 40.724206, lng: -73.937621 },
-    { lat: 40.724110, lng: -73.937862 },
-    { lat: 40.723765, lng: -73.938631 },
-    { lat: 40.723065, lng: -73.939906 },
-    { lat: 40.722737, lng: -73.940457 },
-    { lat: 40.722281, lng: -73.941090 },
-    // Kingsland Avenue Southbound (Meeker Ave -> Lombardy St -> Frost St -> Maspeth Ave)
-    { lat: 40.722078, lng: -73.941099 },
-    { lat: 40.721933, lng: -73.941033 },
-    { lat: 40.720160, lng: -73.940750 },
-    { lat: 40.718680, lng: -73.940500 },
-    { lat: 40.715813, lng: -73.940020 },
-    // Maspeth Ave -> Conselyea St -> Woodpoint Rd -> Metropolitan Ave
-    { lat: 40.715535, lng: -73.941153 },
-    { lat: 40.715451, lng: -73.942158 },
-    { lat: 40.715152, lng: -73.942173 },
-    { lat: 40.715004, lng: -73.942143 },
-    { lat: 40.714956, lng: -73.942189 },
-    { lat: 40.714816, lng: -73.942164 },
-    { lat: 40.714735, lng: -73.942071 },
-    { lat: 40.714738, lng: -73.942207 },
-    { lat: 40.714703, lng: -73.942622 },
-    // Metropolitan Avenue Westbound (Graham Ave -> Manhattan Ave -> Lorimer St -> Union Ave -> Marcy Ave)
-    { lat: 40.714530, lng: -73.944390 },
-    { lat: 40.714223, lng: -73.947642 },
-    { lat: 40.714081, lng: -73.949372 },
-    { lat: 40.714070, lng: -73.951630 },
-    { lat: 40.714064, lng: -73.952751 },
-    { lat: 40.714074, lng: -73.954340 },
-    // Marcy Avenue Southbound (Metropolitan Ave -> Grand St -> South 4th St -> Broadway)
-    { lat: 40.712904, lng: -73.955046 },
-    { lat: 40.712266, lng: -73.955476 },
-    { lat: 40.710691, lng: -73.956458 },
-    { lat: 40.710288, lng: -73.956742 },
-    { lat: 40.708417, lng: -73.957896 },
-    // Broadway Westbound -> Williamsburg Bridge Plaza (Washington Plaza Lane 2)
-    { lat: 40.708886, lng: -73.959263 },
-    { lat: 40.709407, lng: -73.960783 },
-    { lat: 40.709459, lng: -73.960667 },
-    { lat: 40.709660, lng: -73.960495 },
-    { lat: 40.709709, lng: -73.960385 },
-    { lat: 40.709711, lng: -73.960250 },
-    { lat: 40.709662, lng: -73.960034 },
-    { lat: 40.709619, lng: -73.959619 },
-    { lat: 40.709539, lng: -73.959395 },
-  ],
+  // B24: Official MTA GTFS directional geometry (Williamsburg Bridge Plaza - Metropolitan Ave - Kingsland Ave - Meeker Ave - Kosciuszko Bridge / 48 St - Greenpoint Ave Bridge - Greenpoint West St Waterfront Loop)
+  'MTA NYCT_B24': GTFS_PRECISION_ROUTES['MTA NYCT_B24'].shapePoints['0'],
 
-  // B57: Maspeth Grand Avenue Depot / Flushing Ave - Brooklyn Navy Yard - Downtown Brooklyn - Carroll Gardens - Red Hook IKEA
-  'MTA NYCT_B57': [
-    { lat: 40.6712, lng: -74.0125 }, // Beard St & Van Brunt St (Red Hook IKEA Terminal)
-    { lat: 40.6738, lng: -74.0085 }, // Lorraine St & Otsego St (Red Hook)
-    { lat: 40.6752, lng: -74.0035 }, // Lorraine St & Clinton St
-    { lat: 40.6768, lng: -73.9992 }, // Court St & W 9th St (Smith-9th Sts F/G Subway)
-    { lat: 40.6805, lng: -73.9958 }, // Court St & President St (Carroll St F/G Subway)
-    { lat: 40.6862, lng: -73.9928 }, // Court St & Bergen St (Bergen St F/G Subway)
-    { lat: 40.6895, lng: -73.9918 }, // Court St & Atlantic Ave (Cobble Hill)
-    { lat: 40.6922, lng: -73.9905 }, // Court St & Joralemon St (Borough Hall 2/3/4/5/R)
-    { lat: 40.6932, lng: -73.9872 }, // Jay St & Willoughby St (Jay St-MetroTech A/C/F/R)
-    { lat: 40.6962, lng: -73.9868 }, // Tillary St & Jay St
-    { lat: 40.6982, lng: -73.9788 }, // Flushing Ave & Navy St (Brooklyn Navy Yard)
-    { lat: 40.6985, lng: -73.9735 }, // Flushing Ave & Vanderbilt Ave
-    { lat: 40.6988, lng: -73.9685 }, // Flushing Ave & Washington Ave
-    { lat: 40.6985, lng: -73.9625 }, // Flushing Ave & Classon Ave
-    { lat: 40.6995, lng: -73.9568 }, // Flushing Ave & Bedford Ave
-    { lat: 40.6998, lng: -73.9525 }, // Flushing Ave & Nostrand Ave
-    { lat: 40.7002, lng: -73.9495 }, // Flushing Ave & Marcy Ave (Flushing Ave G Subway)
-    { lat: 40.7008, lng: -73.9422 }, // Flushing Ave & Broadway (Flushing Ave J/M Subway)
-    { lat: 40.7018, lng: -73.9395 }, // Flushing Ave & Bushwick Ave
-    { lat: 40.7038, lng: -73.9368 }, // Flushing Ave & Morgan Ave (Morgan Ave L Subway)
-    { lat: 40.7062, lng: -73.9332 }, // Flushing Ave & Wyckoff Ave (Jefferson St L Subway)
-    { lat: 40.7098, lng: -73.9288 }, // Flushing Ave & Cypress Ave
-    { lat: 40.7138, lng: -73.9242 }, // Flushing Ave & Metropolitan Ave
-    { lat: 40.7185, lng: -73.9212 }, // Grand Ave & Flushing Ave / 49th St (Grand Avenue Depot Terminal)
-  ],
+  // B57: Official MTA GTFS directional geometry (Red Hook IKEA Beard St Waterfront - Court St / Smith St - Jay St - Brooklyn Navy Yard Flushing Ave - Maspeth Grand Ave / 64 St)
+  'MTA NYCT_B57': GTFS_PRECISION_ROUTES['MTA NYCT_B57'].shapePoints['0'],
 
   // B60: Washington Plaza (Williamsburg Bridge Plaza) - Montrose Ave - Wilson Ave - Rockaway Ave - Canarsie Rockaway Pkwy
   'MTA NYCT_B60': [
@@ -1089,111 +634,21 @@ export const RAW_PRECISION_STREET_PATHS: Record<string, LatLngPoint[]> = {
 
 /**
  * Separate one-way directional paths for routes with distinct northbound/southbound
- * one-way street pairs (e.g. B62: Bedford Ave / Classon / Kent / Green St northbound
- * vs Driggs Ave / Roebling / Williamsburg St W / Freeman St southbound).
+ * or eastbound/westbound one-way street pairs, bridge ramps, and waterfront loops
+ * (sourced directly from official MTA GTFS shapes).
  */
 const RAW_DIRECTIONAL_STREET_PATHS: Record<
   string,
   { '0': LatLngPoint[]; '1': LatLngPoint[] }
 > = {
-  'MTA NYCT_B62': {
-    // Direction 0: Astoria-bound (Official MTA GTFS B620089)
-    '0': RAW_PRECISION_STREET_PATHS['MTA NYCT_B62'],
-    // Direction 1: Downtown Brooklyn-bound (Official MTA GTFS B620088)
-    // 27 Av/2 St -> 27 Av -> 8 St -> 30 Av -> 21 St -> Jackson Av -> Pulaski Bridge -> McGuinness Blvd -> Freeman St -> Manhattan Av -> Driggs Av -> Roebling St -> Division Av -> Wythe Av -> Williamsburg St W -> Park Av -> Navy St -> York St -> Gold St -> Tillary St -> Jay St -> Smith St/Livingston St
-    '1': [
-      { lat: 40.775201, lng: -73.934949 },
-      { lat: 40.774212, lng: -73.931819 },
-      { lat: 40.772692, lng: -73.932679 },
-      { lat: 40.772402, lng: -73.932789 },
-      { lat: 40.772322, lng: -73.932719 },
-      { lat: 40.772172, lng: -73.932519 },
-      { lat: 40.772022, lng: -73.932179 },
-      { lat: 40.771452, lng: -73.931249 },
-      { lat: 40.769872, lng: -73.927789 },
-      { lat: 40.768232, lng: -73.929159 },
-      { lat: 40.766052, lng: -73.930869 },
-      { lat: 40.762822, lng: -73.933979 },
-      { lat: 40.759952, lng: -73.936809 },
-      { lat: 40.754157, lng: -73.942251 },
-      { lat: 40.752102, lng: -73.944229 },
-      { lat: 40.750652, lng: -73.945689 },
-      { lat: 40.749172, lng: -73.946959 },
-      { lat: 40.749082, lng: -73.947029 },
-      { lat: 40.748842, lng: -73.947119 },
-      { lat: 40.744642, lng: -73.948529 },
-      { lat: 40.743512, lng: -73.950709 },
-      { lat: 40.743622, lng: -73.951179 },
-      { lat: 40.743222, lng: -73.951289 },
-      { lat: 40.743052, lng: -73.951389 },
-      { lat: 40.741222, lng: -73.952009 },
-      { lat: 40.739562, lng: -73.952529 },
-      { lat: 40.738422, lng: -73.952929 },
-      { lat: 40.738022, lng: -73.953029 },
-      { lat: 40.737752, lng: -73.953049 },
-      { lat: 40.736792, lng: -73.952909 },
-      { lat: 40.735362, lng: -73.952669 },
-      { lat: 40.734662, lng: -73.952499 },
-      { lat: 40.734432, lng: -73.954959 },
-      { lat: 40.730872, lng: -73.954389 },
-      { lat: 40.730182, lng: -73.954229 },
-      { lat: 40.729482, lng: -73.953959 },
-      { lat: 40.728112, lng: -73.953279 },
-      { lat: 40.723752, lng: -73.950769 },
-      { lat: 40.722162, lng: -73.949899 },
-      { lat: 40.720452, lng: -73.952659 },
-      { lat: 40.719782, lng: -73.953489 },
-      { lat: 40.717012, lng: -73.956429 },
-      { lat: 40.714812, lng: -73.958829 },
-      { lat: 40.713872, lng: -73.959799 },
-      { lat: 40.709912, lng: -73.962309 },
-      { lat: 40.709432, lng: -73.960799 },
-      { lat: 40.707492, lng: -73.961159 },
-      { lat: 40.707702, lng: -73.963209 },
-      { lat: 40.707532, lng: -73.964319 },
-      { lat: 40.706992, lng: -73.967299 },
-      { lat: 40.705042, lng: -73.966509 },
-      { lat: 40.704912, lng: -73.966409 },
-      { lat: 40.703082, lng: -73.964459 },
-      { lat: 40.702962, lng: -73.964309 },
-      { lat: 40.702532, lng: -73.962559 },
-      { lat: 40.702462, lng: -73.962409 },
-      { lat: 40.701642, lng: -73.961459 },
-      { lat: 40.700802, lng: -73.961919 },
-      { lat: 40.700202, lng: -73.962179 },
-      { lat: 40.699622, lng: -73.962379 },
-      { lat: 40.697802, lng: -73.962899 },
-      { lat: 40.697132, lng: -73.963169 },
-      { lat: 40.696812, lng: -73.963429 },
-      { lat: 40.696342, lng: -73.964009 },
-      { lat: 40.696182, lng: -73.964319 },
-      { lat: 40.696092, lng: -73.964569 },
-      { lat: 40.695982, lng: -73.964979 },
-      { lat: 40.695922, lng: -73.965479 },
-      { lat: 40.696292, lng: -73.975759 },
-      { lat: 40.696442, lng: -73.978639 },
-      { lat: 40.696482, lng: -73.980409 },
-      { lat: 40.697412, lng: -73.980519 },
-      { lat: 40.698242, lng: -73.980549 },
-      { lat: 40.699692, lng: -73.980489 },
-      { lat: 40.699922, lng: -73.980439 },
-      { lat: 40.700572, lng: -73.980389 },
-      { lat: 40.700782, lng: -73.980419 },
-      { lat: 40.701002, lng: -73.980559 },
-      { lat: 40.701252, lng: -73.980879 },
-      { lat: 40.701302, lng: -73.981009 },
-      { lat: 40.701332, lng: -73.981149 },
-      { lat: 40.701362, lng: -73.982849 },
-      { lat: 40.699232, lng: -73.982959 },
-      { lat: 40.697512, lng: -73.983119 },
-      { lat: 40.696042, lng: -73.983209 },
-      { lat: 40.696202, lng: -73.987099 },
-      { lat: 40.696052, lng: -73.987139 },
-      { lat: 40.692952, lng: -73.987239 },
-      { lat: 40.691432, lng: -73.987329 },
-      { lat: 40.690590, lng: -73.987825 },
-    ],
-  },
+  'MTA NYCT_B62': GTFS_PRECISION_ROUTES['MTA NYCT_B62'].shapePoints,
+  'MTA NYCT_B57': GTFS_PRECISION_ROUTES['MTA NYCT_B57'].shapePoints,
+  'MTA NYCT_B38': GTFS_PRECISION_ROUTES['MTA NYCT_B38'].shapePoints,
+  'MTA NYCT_B24': GTFS_PRECISION_ROUTES['MTA NYCT_B24'].shapePoints,
+  'MTA NYCT_B39': GTFS_PRECISION_ROUTES['MTA NYCT_B39'].shapePoints,
+  'MTA NYCT_Q59': GTFS_PRECISION_ROUTES['MTA NYCT_Q59'].shapePoints,
+  'MTA NYCT_Q39': GTFS_PRECISION_ROUTES['MTA NYCT_Q39'].shapePoints,
+  'MTA NYCT_Q29': GTFS_PRECISION_ROUTES['MTA NYCT_Q29'].shapePoints,
 };
 
 /**
@@ -1203,8 +658,11 @@ const PRECISION_CACHE = new Map<string, LatLngPoint[]>();
 const DIRECTIONAL_CACHE = new Map<string, { '0': LatLngPoint[]; '1': LatLngPoint[] } | undefined>();
 
 function buildPrecisionPath(source: LatLngPoint[]): LatLngPoint[] {
-  const cornerSmoothed = smoothStreetCorners(source);
-  return densifyPolyline(cornerSmoothed, 55);
+  // High-detail GTFS polylines already capture real street curves and waterfront edges;
+  // use a tighter bevel (2.5m) and finer step (40m) so vehicles never clip blocks or water.
+  const isGtfsDetailed = source.length >= 25;
+  const cornerSmoothed = smoothStreetCorners(source, isGtfsDetailed ? 2.5 : 5);
+  return densifyPolyline(cornerSmoothed, isGtfsDetailed ? 40 : 55);
 }
 
 export function getPrecisionRouteShape(routeId: string, fallbackPoints: LatLngPoint[]): LatLngPoint[] {
@@ -1242,3 +700,130 @@ export function getDirectionalRouteShapes(
   DIRECTIONAL_CACHE.set(routeId, built);
   return built;
 }
+
+export interface StreetSnapResult {
+  lat: number;
+  lng: number;
+  tangentBearing: number | null;
+  distanceMeters: number;
+  snapped: boolean;
+}
+
+function normalizeRouteLookupId(routeId: string): string {
+  const trimmed = routeId.trim();
+  if (/^MTA\s+NYCT_/i.test(trimmed)) return trimmed.replace(/^MTA\s+NYCT_/i, 'MTA NYCT_');
+  if (/^MTABC_/i.test(trimmed)) return trimmed.replace(/^MTABC_/i, 'MTA NYCT_');
+  if (/^MTA\s+BC_/i.test(trimmed)) return trimmed.replace(/^MTA\s+BC_/i, 'MTA NYCT_');
+  return `MTA NYCT_${trimmed}`;
+}
+
+function computeSegmentCompassBearing(a: LatLngPoint, b: LatLngPoint): number {
+  const lat1 = (a.lat * Math.PI) / 180;
+  const lat2 = (b.lat * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const y = Math.sin(dLng) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  return (((Math.atan2(y, x) * 180) / Math.PI) + 360) % 360;
+}
+
+/**
+ * Projects a raw vehicle GPS coordinate onto the matching directional street centerline
+ * polyline when within `maxSnapMeters` (default 60m). Prevents urban-canyon and waterfront
+ * GPS drift from placing buses over water or inside building footprints while preserving
+ * genuine off-route detours and depot deadheads.
+ */
+export function snapVehicleToStreetCorridor(
+  routeId: string,
+  directionRef: '0' | '1',
+  lat: number,
+  lng: number,
+  maxSnapMeters = 60
+): StreetSnapResult {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return { lat, lng, tangentBearing: null, distanceMeters: Infinity, snapped: false };
+  }
+
+  const normalizedId = normalizeRouteLookupId(routeId);
+  const directional = getDirectionalRouteShapes(normalizedId);
+  let polyline: LatLngPoint[] | undefined = directional?.[directionRef];
+
+  if (!polyline) {
+    const rawSingle = RAW_PRECISION_STREET_PATHS[routeId] || RAW_PRECISION_STREET_PATHS[normalizedId];
+    if (rawSingle && rawSingle.length >= 2) {
+      const built = getPrecisionRouteShape(normalizedId, rawSingle);
+      polyline = directionRef === '1' ? [...built].reverse() : built;
+    }
+  }
+
+  if (!polyline || polyline.length < 2) {
+    return { lat, lng, tangentBearing: null, distanceMeters: Infinity, snapped: false };
+  }
+
+  const cosLat = Math.cos((lat * Math.PI) / 180);
+  const mPerDegLat = 111132;
+  const mPerDegLng = 111320 * cosLat;
+
+  let bestDistSq = Infinity;
+  let bestLat = lat;
+  let bestLng = lng;
+  let bestSegIdx = 0;
+
+  for (let i = 0; i < polyline.length - 1; i++) {
+    const a = polyline[i];
+    const b = polyline[i + 1];
+
+    const ax = (a.lng - lng) * mPerDegLng;
+    const ay = (a.lat - lat) * mPerDegLat;
+    const bx = (b.lng - lng) * mPerDegLng;
+    const by = (b.lat - lat) * mPerDegLat;
+
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+
+    let t = 0;
+    if (lenSq > 1e-6) {
+      t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq));
+    }
+
+    const px = ax + t * dx;
+    const py = ay + t * dy;
+    const distSq = px * px + py * py;
+
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestLat = a.lat + t * (b.lat - a.lat);
+      bestLng = a.lng + t * (b.lng - a.lng);
+      bestSegIdx = i;
+    }
+  }
+
+  const bestDist = Math.sqrt(bestDistSq);
+  if (bestDist > maxSnapMeters) {
+    return { lat, lng, tangentBearing: null, distanceMeters: bestDist, snapped: false };
+  }
+
+  // Compute stable street tangent bearing looking ahead at least 2.5m across micro-bevels
+  let fromPt = polyline[bestSegIdx];
+  let nextIdx = bestSegIdx + 1;
+  while (nextIdx < polyline.length - 1 && distanceMeters(fromPt, polyline[nextIdx]) < 2.5) {
+    nextIdx++;
+  }
+  const toPt = polyline[nextIdx];
+  if (distanceMeters(fromPt, toPt) < 0.5 && bestSegIdx > 0) {
+    fromPt = polyline[bestSegIdx - 1];
+  }
+  const tangentBearing =
+    distanceMeters(fromPt, toPt) > 0.1
+      ? Math.round(computeSegmentCompassBearing(fromPt, toPt) * 10) / 10
+      : null;
+
+  return {
+    lat: Number(bestLat.toFixed(6)),
+    lng: Number(bestLng.toFixed(6)),
+    tangentBearing,
+    distanceMeters: bestDist,
+    snapped: true,
+  };
+}
+

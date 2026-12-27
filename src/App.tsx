@@ -28,6 +28,7 @@ import {
   Sun,
   Moon,
   ArrowLeft,
+  Building2,
 } from 'lucide-react';
 import { SiriVehicleActivity } from './types/transit';
 import { useGpsLocation } from './hooks/useGpsLocation';
@@ -76,6 +77,26 @@ import { AdWordsCampaign, TransitAlert } from './types/admin';
 
 export default function App() {
   const { currentUser, isAdmin, signIn, signOut } = useAuth();
+
+  // App Mode: 'SIMPLE' (regular commuters, default) vs 'PRO' (transit operations & analytics)
+  const [appMode, setAppMode] = useState<'SIMPLE' | 'PRO'>(() => {
+    try {
+      const saved = localStorage.getItem('metroglass_app_mode');
+      return saved === 'PRO' ? 'PRO' : 'SIMPLE';
+    } catch {
+      return 'SIMPLE';
+    }
+  });
+  const isProMode = appMode === 'PRO';
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('metroglass_app_mode', appMode);
+    } catch {
+      // Ignore storage errors in restricted WebViews
+    }
+  }, [appMode]);
+
   const [activeView, setActiveView] = useState<'LIVE_MAP' | 'ADMIN_DASHBOARD'>('LIVE_MAP');
   const [isCommuterAlertsOpen, setIsCommuterAlertsOpen] = useState<boolean>(false);
 
@@ -94,9 +115,15 @@ export default function App() {
   // Full-screen map layout: collapsible left Explore drawer (closed by default) & mutually exclusive map popovers
   const [isExploreDrawerOpen, setIsExploreDrawerOpen] = useState<boolean>(false);
   const [activeMapToolPopover, setActiveMapToolPopover] = useState<
-    'NONE' | 'GPS' | 'MAP_TOOLS' | 'LEGEND' | 'SPEED'
+    'NONE' | 'DEPOTS' | 'GPS' | 'MAP_TOOLS' | 'LEGEND' | 'SPEED'
   >('NONE');
+  const [depotPopoverSearch, setDepotPopoverSearch] = useState<string>('');
+  const [depotPopoverBorough, setDepotPopoverBorough] = useState<
+    'ALL' | 'Brooklyn' | 'Queens' | 'Manhattan'
+  >('ALL');
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState<boolean>(false);
+  const [simpleRouteSearch, setSimpleRouteSearch] = useState<string>('');
+  const [isSimpleSearchOpen, setIsSimpleSearchOpen] = useState<boolean>(false);
 
   // Controlled 2D Google Map display options (hosted in single top toolbar)
   const [googleMapTypeId, setGoogleMapTypeId] = useState<'roadmap' | 'satellite' | 'hybrid'>(
@@ -234,6 +261,34 @@ export default function App() {
     [depots, selectedDepotId]
   );
 
+  const filteredPopoverDepots = useMemo(() => {
+    let list = depots;
+    if (depotPopoverBorough !== 'ALL') {
+      list = list.filter(
+        (d) =>
+          d.borough === depotPopoverBorough ||
+          routes.some((r) => r.depotId === d.id && r.borough === depotPopoverBorough)
+      );
+    }
+    const q = depotPopoverSearch.trim().toLowerCase();
+    if (q) {
+      list = list.filter((d) => {
+        const assignedRoutes = routes.filter((r) => r.depotId === d.id);
+        return (
+          d.name.toLowerCase().includes(q) ||
+          d.code.toLowerCase().includes(q) ||
+          d.borough.toLowerCase().includes(q) ||
+          d.address.toLowerCase().includes(q) ||
+          assignedRoutes.some(
+            (r) =>
+              r.shortName.toLowerCase().includes(q) || r.longName.toLowerCase().includes(q)
+          )
+        );
+      });
+    }
+    return list;
+  }, [depots, routes, depotPopoverBorough, depotPopoverSearch]);
+
   const fallbackSiriPayload = useMemo(
     () =>
       generateSiriVehicleMonitoringPayload({
@@ -258,7 +313,9 @@ export default function App() {
     return scopedRouteIds.some((id) => !pausedRoutesSet.has(id));
   }, [isGlobalAutoSyncEnabled, selectedRouteId, pausedRoutesSet, selectedDepot, routes]);
 
-  const effectiveRefreshIntervalMs = isCurrentSelectionAutoSyncActive
+  const effectiveRefreshIntervalMs = !isProMode
+    ? pollIntervalSec * 1000
+    : isCurrentSelectionAutoSyncActive
     ? pollIntervalSec * 1000
     : 0;
 
@@ -315,7 +372,7 @@ export default function App() {
       }
     }
 
-    if (pausedRoutesSet.size === 0) {
+    if (!isProMode || pausedRoutesSet.size === 0) {
       return deduplicatedActivities;
     }
 
@@ -348,7 +405,7 @@ export default function App() {
     }
 
     return result;
-  }, [deduplicatedActivities, pausedRoutesSet, selectedRouteId]);
+  }, [deduplicatedActivities, pausedRoutesSet, selectedRouteId, isProMode]);
 
   const toggleRouteAutoSync = useCallback(
     (routeId: string) => {
@@ -416,10 +473,11 @@ export default function App() {
   );
 
   const isSelectedVehicleRouteAutoSyncActive = useMemo(() => {
+    if (!isProMode) return true;
     if (!isCurrentSelectionAutoSyncActive) return false;
     if (!selectedVehicleActivity) return true;
     return !pausedRoutesSet.has(selectedVehicleActivity.MonitoredVehicleJourney.LineRef);
-  }, [isCurrentSelectionAutoSyncActive, selectedVehicleActivity, pausedRoutesSet]);
+  }, [isProMode, isCurrentSelectionAutoSyncActive, selectedVehicleActivity, pausedRoutesSet]);
 
   const { data: journeyTrace, isLoading: isLoadingTrace } = useSWR(
     selectedVehicleRef ? ['siri-monitored-journey', selectedVehicleRef] : null,
@@ -477,6 +535,44 @@ export default function App() {
     [routes, selectedRouteId]
   );
 
+  // Quick inline route search matches for Simple Mode
+  const simpleSearchMatches = useMemo(() => {
+    const q = simpleRouteSearch.trim().toLowerCase();
+    const busCountByRoute = new Map<string, number>();
+    for (const act of activities) {
+      const lineRef = act.MonitoredVehicleJourney.LineRef;
+      busCountByRoute.set(lineRef, (busCountByRoute.get(lineRef) ?? 0) + 1);
+    }
+
+    const filtered = q
+      ? routes.filter(
+          (r) =>
+            r.shortName.toLowerCase().includes(q) ||
+            r.longName.toLowerCase().includes(q) ||
+            r.description.toLowerCase().includes(q) ||
+            r.borough.toLowerCase().includes(q)
+        )
+      : routes;
+
+    return filtered
+      .map((route) => ({
+        route,
+        busCount: busCountByRoute.get(route.id) ?? 0,
+      }))
+      .sort((a, b) => {
+        if (q) {
+          const aExact = a.route.shortName.toLowerCase() === q ? 1 : 0;
+          const bExact = b.route.shortName.toLowerCase() === q ? 1 : 0;
+          if (aExact !== bExact) return bExact - aExact;
+          const aStarts = a.route.shortName.toLowerCase().startsWith(q) ? 1 : 0;
+          const bStarts = b.route.shortName.toLowerCase().startsWith(q) ? 1 : 0;
+          if (aStarts !== bStarts) return bStarts - aStarts;
+        }
+        return b.busCount - a.busCount || a.route.shortName.localeCompare(b.route.shortName);
+      })
+      .slice(0, 10);
+  }, [routes, activities, simpleRouteSearch]);
+
   // Reset direction filter whenever the selected route changes
   useEffect(() => {
     setRouteDirectionFilter('ALL');
@@ -486,7 +582,9 @@ export default function App() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (activeMapToolPopover !== 'NONE') {
+      if (isSimpleSearchOpen) {
+        setIsSimpleSearchOpen(false);
+      } else if (activeMapToolPopover !== 'NONE') {
         setActiveMapToolPopover('NONE');
       } else if (isMoreMenuOpen) {
         setIsMoreMenuOpen(false);
@@ -501,12 +599,35 @@ export default function App() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
+    isSimpleSearchOpen,
     activeMapToolPopover,
     isMoreMenuOpen,
     isAutoSyncMenuOpen,
     selectedVehicleRef,
     isExploreDrawerOpen,
   ]);
+
+  const handleChangeAppMode = useCallback(
+    (nextMode: 'SIMPLE' | 'PRO') => {
+      setAppMode(nextMode);
+      setIsSimpleSearchOpen(false);
+      if (nextMode === 'SIMPLE') {
+        setActiveView('LIVE_MAP');
+        setRenderEngine('GOOGLE_MAPS_WEBGL');
+        setActiveMapToolPopover((prev) => (prev === 'GPS' ? 'GPS' : 'NONE'));
+        setIsAutoSyncMenuOpen(false);
+        setIsMoreMenuOpen(false);
+        setIsBlueprintOpen(false);
+        setRouteShapeFilter('');
+        setLeftTab((prev) => (prev === 'SCHEDULE_MATRIX' ? 'DEPOT_COMMAND' : prev));
+        setCameraPreset((prev) => (prev === 'FOLLOW_BUS' ? 'STREET_3D' : prev));
+        if (selectedRouteId === 'ALL' && selectedDepotId !== 'ALL') {
+          setSelectedDepotId('ALL');
+        }
+      }
+    },
+    [selectedRouteId, selectedDepotId]
+  );
 
   const handleSelectDepot = useCallback((depotId: string) => {
     setSelectedDepotId(depotId);
@@ -587,8 +708,8 @@ export default function App() {
       )}
 
       {/* Slim Single-Row Header */}
-      <header className="h-14 shrink-0 flex items-center justify-between gap-3 px-3 sm:px-5 border-b border-slate-800/90 bg-[#0B0F17] z-40">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="h-14 shrink-0 flex items-center justify-between gap-2 sm:gap-3 px-2.5 sm:px-5 border-b border-slate-800/90 bg-[#0B0F17] z-40">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 overflow-hidden">
           <a
             href="#top"
             onClick={(e) => {
@@ -596,68 +717,107 @@ export default function App() {
               setActiveView('LIVE_MAP');
               setCameraResetTrigger((c) => c + 1);
             }}
-            className="text-base sm:text-lg font-bold tracking-tight text-slate-100 whitespace-nowrap shrink-0 font-display"
+            className="text-sm sm:text-base lg:text-lg font-bold tracking-tight text-slate-100 whitespace-nowrap truncate min-w-0 font-display"
           >
-            MetroGlass NYC
+            MetroGlass<span className="hidden sm:inline"> NYC</span>
           </a>
 
-          {activeView === 'ADMIN_DASHBOARD' ? (
+          {/* Simple / Pro Mode Segmented Switcher */}
+          <div
+            role="group"
+            aria-label="App Mode"
+            className="flex items-center p-0.5 bg-slate-900 border border-slate-800 rounded-lg shrink-0"
+          >
             <button
               type="button"
-              onClick={() => setActiveView('LIVE_MAP')}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition-colors cursor-pointer whitespace-nowrap"
+              onClick={() => handleChangeAppMode('SIMPLE')}
+              aria-pressed={!isProMode}
+              title="Simple commuter mode — clean 2D map, route search, Nearby GPS, and live ETAs"
+              className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                !isProMode
+                  ? 'bg-sky-400 text-slate-950'
+                  : 'text-slate-400 hover:text-slate-100'
+              }`}
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-sky-400" />
-              <span>Back to Map</span>
+              Simple
             </button>
-          ) : (
-            <div
-              role="group"
-              aria-label="Map View Switcher"
-              className="flex items-center p-0.5 bg-slate-900 border border-slate-800 rounded-lg"
+            <button
+              type="button"
+              onClick={() => handleChangeAppMode('PRO')}
+              aria-pressed={isProMode}
+              title="Pro transit operations mode — 3D map, depots, speed analytics, Auto-Sync, and Admin"
+              className={`px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isProMode
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'text-slate-400 hover:text-slate-100'
+              }`}
             >
+              Pro
+            </button>
+          </div>
+
+          {isProMode &&
+            (activeView === 'ADMIN_DASHBOARD' ? (
               <button
                 type="button"
-                onClick={() => setRenderEngine('GOOGLE_MAPS_WEBGL')}
-                title="2D Street Map"
-                className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                  renderEngine === 'GOOGLE_MAPS_WEBGL'
-                    ? 'bg-sky-400 text-slate-950'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
+                onClick={() => setActiveView('LIVE_MAP')}
+                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
-                <Compass className="w-3.5 h-3.5" />
-                <span>2D Map</span>
+                <ArrowLeft className="w-3.5 h-3.5 text-sky-400" />
+                <span className="hidden sm:inline">Back to Map</span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRenderEngine('NYC_3D_CACHE');
-                  setShowBuildings(true);
-                }}
-                title="3D City Map"
-                className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-                  renderEngine === 'NYC_3D_CACHE'
-                    ? 'bg-sky-400 text-slate-950'
-                    : 'text-slate-400 hover:text-slate-100'
-                }`}
+            ) : (
+              <div
+                role="group"
+                aria-label="Map View Switcher"
+                className="hidden lg:flex items-center p-0.5 bg-slate-900 border border-slate-800 rounded-lg shrink-0"
               >
-                <Layers className="w-3.5 h-3.5" />
-                <span>3D Map</span>
-              </button>
-            </div>
-          )}
+                <button
+                  type="button"
+                  onClick={() => setRenderEngine('GOOGLE_MAPS_WEBGL')}
+                  title="2D Street Map"
+                  className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    renderEngine === 'GOOGLE_MAPS_WEBGL'
+                      ? 'bg-sky-400 text-slate-950'
+                      : 'text-slate-400 hover:text-slate-100'
+                  }`}
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>2D Map</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRenderEngine('NYC_3D_CACHE');
+                    setShowBuildings(true);
+                  }}
+                  title="3D City Map"
+                  className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    renderEngine === 'NYC_3D_CACHE'
+                      ? 'bg-sky-400 text-slate-950'
+                      : 'text-slate-400 hover:text-slate-100'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>3D Map</span>
+                </button>
+              </div>
+            ))}
         </div>
 
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Auto-Sync Per-Route & Global Toggle Control */}
+        <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+          {/* Pro-Only: Auto-Sync Per-Route & Global Toggle Control */}
+          {isProMode && (
           <div className="relative">
             <button
               type="button"
-              onClick={() => setIsAutoSyncMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setIsAutoSyncMenuOpen((prev) => !prev);
+                setIsMoreMenuOpen(false);
+              }}
               aria-expanded={isAutoSyncMenuOpen}
               title="Configure Auto-Sync per route to reduce API usage and mobile battery consumption"
-              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
+              className={`flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 md:px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap cursor-pointer ${
                 !isCurrentSelectionAutoSyncActive
                   ? 'bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/40'
                   : pausedAutoSyncRoutes.length > 0
@@ -669,14 +829,12 @@ export default function App() {
                 className={`w-2 h-2 rounded-full shrink-0 ${
                   !isCurrentSelectionAutoSyncActive
                     ? 'bg-amber-400'
-                    : isPollingSiri
-                    ? 'bg-emerald-400 animate-ping'
                     : 'bg-emerald-400'
                 }`}
               />
-              <span>Auto-Sync</span>
+              <span className="hidden md:inline">Auto-Sync</span>
               <span
-                className={`px-1.5 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider ${
+                className={`px-1 sm:px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums uppercase tracking-wider ${
                   !isCurrentSelectionAutoSyncActive
                     ? 'bg-amber-500/20 text-amber-300'
                     : pausedAutoSyncRoutes.length > 0
@@ -689,11 +847,11 @@ export default function App() {
                   : selectedRouteId !== 'ALL' && pausedRoutesSet.has(selectedRouteId)
                   ? 'PAUSED'
                   : pausedAutoSyncRoutes.length > 0
-                  ? `${ Math.max(0, routes.length - pausedAutoSyncRoutes.length)}/${routes.length}`
+                  ? `${Math.max(0, routes.length - pausedAutoSyncRoutes.length)}/${routes.length}`
                   : `${pollIntervalSec}s`}
               </span>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                className={`hidden sm:block w-3.5 h-3.5 text-slate-400 transition-transform ${
                   isAutoSyncMenuOpen ? 'rotate-180 text-sky-400' : ''
                 }`}
               />
@@ -884,10 +1042,15 @@ export default function App() {
                       .filter((r) => {
                         const q = autoSyncRouteSearch.trim().toLowerCase();
                         if (!q) return true;
+                        const depotObj = depots.find((d) => d.id === r.depotId);
                         return (
                           r.shortName.toLowerCase().includes(q) ||
                           r.longName.toLowerCase().includes(q) ||
-                          r.id.toLowerCase().includes(q)
+                          r.id.toLowerCase().includes(q) ||
+                          (depotObj
+                            ? depotObj.name.toLowerCase().includes(q) ||
+                              depotObj.code.toLowerCase().includes(q)
+                            : false)
                         );
                       })
                       .map((route) => {
@@ -965,12 +1128,14 @@ export default function App() {
               </>
             )}
           </div>
+          )}
 
           <button
             type="button"
             onClick={() => setIsCommuterAlertsOpen(true)}
             title="Commuter service alerts"
-            className="relative flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            aria-label="Commuter service alerts"
+            className="relative flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Bell className="w-3.5 h-3.5 text-amber-400" />
             <span className="hidden md:inline">Alerts</span>
@@ -988,34 +1153,40 @@ export default function App() {
                 type="button"
                 onClick={() => signOut()}
                 title="Sign out of your account"
-                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:text-rose-300 bg-slate-900 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-500/40 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                aria-label="Sign out"
+                className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:text-rose-300 bg-slate-900 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-500/40 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Sign Out</span>
               </button>
             </div>
           ) : (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1 sm:gap-1.5">
               <button
                 type="button"
                 onClick={() => signIn('login')}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-200 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                title="Log in to your account"
+                aria-label="Log in"
+                className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 text-xs font-semibold text-slate-200 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5 text-sky-400" />
-                <span>Log In</span>
+                <span className="hidden sm:inline">Log In</span>
               </button>
               <button
                 type="button"
                 onClick={() => signIn('register')}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                title="Create an account"
+                aria-label="Register"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-slate-950 bg-sky-400 hover:bg-sky-300 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Register</span>
+                <span>Register</span>
               </button>
             </div>
           )}
 
-          {/* Overflow Menu for Secondary Tools (Administration & SIRI SDK) */}
+          {/* Pro-Only: Overflow Menu for Secondary Tools (2D/3D on smaller screens, Administration & SIRI SDK) */}
+          {isProMode && (
           <div className="relative">
             <button
               type="button"
@@ -1025,7 +1196,7 @@ export default function App() {
               }}
               aria-expanded={isMoreMenuOpen}
               aria-label="More options"
-              title="Administration & Developer Tools"
+              title="Map View, Administration & Developer Tools"
               className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                 isMoreMenuOpen
                   ? 'bg-slate-800 border-slate-700 text-white'
@@ -1041,7 +1212,47 @@ export default function App() {
                   className="fixed inset-0 z-40"
                   onClick={() => setIsMoreMenuOpen(false)}
                 />
-                <div className="absolute right-0 top-full mt-2 z-50 w-52 bg-[#0B0F17]/98 backdrop-blur-xl border border-slate-800 rounded-xl shadow-2xl p-1.5 text-xs">
+                <div className="absolute right-0 top-full mt-2 z-50 w-56 bg-[#0B0F17]/98 backdrop-blur-xl border border-slate-800 rounded-xl shadow-2xl p-1.5 text-xs">
+                  {activeView === 'LIVE_MAP' && (
+                    <div className="lg:hidden pb-1.5 mb-1.5 border-b border-slate-800">
+                      <div className="px-2 py-1 text-[10px] font-mono uppercase tracking-wider text-slate-500">
+                        Map Engine
+                      </div>
+                      <div className="grid grid-cols-2 gap-1 p-0.5 bg-slate-900 border border-slate-800 rounded-lg">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenderEngine('GOOGLE_MAPS_WEBGL');
+                            setIsMoreMenuOpen(false);
+                          }}
+                          className={`flex items-center justify-center gap-1.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+                            renderEngine === 'GOOGLE_MAPS_WEBGL'
+                              ? 'bg-sky-400 text-slate-950'
+                              : 'text-slate-400 hover:text-slate-100'
+                          }`}
+                        >
+                          <Compass className="w-3.5 h-3.5" />
+                          <span>2D Map</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenderEngine('NYC_3D_CACHE');
+                            setShowBuildings(true);
+                            setIsMoreMenuOpen(false);
+                          }}
+                          className={`flex items-center justify-center gap-1.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
+                            renderEngine === 'NYC_3D_CACHE'
+                              ? 'bg-sky-400 text-slate-950'
+                              : 'text-slate-400 hover:text-slate-100'
+                          }`}
+                        >
+                          <Layers className="w-3.5 h-3.5" />
+                          <span>3D Map</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1070,11 +1281,12 @@ export default function App() {
               </>
             )}
           </div>
+          )}
         </div>
       </header>
 
       {/* Main Workspace: Admin Dashboard vs 100% Full-Screen Map with Collapsible Drawers */}
-      {activeView === 'ADMIN_DASHBOARD' ? (
+      {isProMode && activeView === 'ADMIN_DASHBOARD' ? (
         <div className="flex-1 min-h-0 relative overflow-hidden">
           <AdminDashboardView
             depots={depots}
@@ -1086,27 +1298,28 @@ export default function App() {
       ) : (
         <main className="flex-1 relative min-h-0 overflow-hidden">
           {/* Full-Bleed 2D or 3D Map Canvas */}
-          {renderEngine === 'GOOGLE_MAPS_WEBGL' && clientGoogleMapsKey ? (
+          {(!isProMode || renderEngine === 'GOOGLE_MAPS_WEBGL') && clientGoogleMapsKey ? (
             <GoogleMapsWebGLCanvas
               apiKey={clientGoogleMapsKey}
               mapId="DEMO_MAP_ID"
               activities={displayActivities}
-              selectedDepot={selectedDepot}
+              selectedDepot={isProMode ? selectedDepot : null}
               selectedRouteId={selectedRouteId}
               selectedVehicleRef={selectedVehicleRef}
               journeyTrace={journeyTrace || null}
               routeStops={routeStops}
               buildingOpacity={buildingOpacity}
-              showBuildings={showBuildings}
-              showRouteShapes={showRouteShapes}
-              showStops={showStops}
+              showBuildings={isProMode ? showBuildings : false}
+              showRouteShapes={isProMode ? showRouteShapes : true}
+              showStops={isProMode ? showStops : true}
+              showDepots={isProMode}
               hoveredRouteId={hoveredRouteId}
               sponsoredCampaigns={adwordsCampaigns}
               userLocation={gps.userLocation}
               gpsCenterTrigger={gpsCenterTrigger}
               cameraResetTrigger={cameraResetTrigger}
-              routeShapeFilter={routeShapeFilter}
-              mapTypeId={googleMapTypeId}
+              routeShapeFilter={isProMode ? routeShapeFilter : ''}
+              mapTypeId={isProMode ? googleMapTypeId : 'roadmap'}
               mapColorScheme={googleMapColorScheme}
               directionFilter={routeDirectionFilter}
               onSelectVehicle={handleSelectVehicle}
@@ -1114,6 +1327,7 @@ export default function App() {
               onSelectRoute={handleSelectRoute}
               onHoverRoute={setHoveredRouteId}
               onSwitchTo3DMap={() => {
+                setAppMode('PRO');
                 setRenderEngine('NYC_3D_CACHE');
                 setShowBuildings(true);
               }}
@@ -1187,50 +1401,147 @@ export default function App() {
               </span>
             </button>
 
-            {/* 2. Active Filter / Route Selection Chip (only visible when filtering) */}
-            {(selectedRouteObj || selectedDepot) && (
-              <div className="pointer-events-auto flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-xl bg-[#0B0F17]/92 backdrop-blur-md border border-slate-700/80 shadow-lg text-xs">
-                {selectedRouteObj ? (
+            {/* 2A. Simple Mode: Quick Inline Route Search Combobox */}
+            {!isProMode && (
+              <div className="pointer-events-auto relative w-52 sm:w-64">
+                <div className="relative flex items-center">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={simpleRouteSearch}
+                    onFocus={() => {
+                      setIsSimpleSearchOpen(true);
+                      setActiveMapToolPopover('NONE');
+                    }}
+                    onChange={(e) => {
+                      setSimpleRouteSearch(e.target.value);
+                      setIsSimpleSearchOpen(true);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && simpleSearchMatches.length > 0) {
+                        e.preventDefault();
+                        handleSelectRoute(simpleSearchMatches[0].route.id);
+                        setSimpleRouteSearch('');
+                        setIsSimpleSearchOpen(false);
+                      }
+                    }}
+                    placeholder="Find a route (e.g. B62, Q58)..."
+                    aria-label="Search NYC bus routes"
+                    className="w-full pl-8 pr-7 py-2 rounded-xl bg-[#0B0F17]/92 backdrop-blur-md border border-slate-700/80 focus:border-sky-400 text-xs text-slate-100 placeholder:text-slate-400 shadow-lg outline-none transition-colors"
+                  />
+                  {simpleRouteSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setSimpleRouteSearch('')}
+                      aria-label="Clear route search"
+                      className="absolute right-2 p-0.5 text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {isSimpleSearchOpen && (
                   <>
-                    <span
-                      className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: `#${selectedRouteObj.color || '38BDF8'}` }}
+                    <div
+                      className="fixed inset-0 z-20"
+                      onClick={() => setIsSimpleSearchOpen(false)}
                     />
-                    <span className="font-mono font-bold text-slate-100 whitespace-nowrap">
-                      {selectedRouteObj.shortName}
-                    </span>
-
-                    {renderEngine === 'GOOGLE_MAPS_WEBGL' && (
-                      <div className="hidden sm:flex items-center gap-0.5 ml-1 pl-1.5 border-l border-slate-800">
-                        {(
-                          [
-                            { id: 'ALL', label: 'Both' },
-                            { id: '0', label: 'Way 1' },
-                            { id: '1', label: 'Way 2' },
-                          ] as const
-                        ).map((dir) => (
-                          <button
-                            key={dir.id}
-                            type="button"
-                            onClick={() => setRouteDirectionFilter(dir.id)}
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                              routeDirectionFilter === dir.id
-                                ? 'bg-sky-400/20 text-sky-300'
-                                : 'text-slate-400 hover:text-slate-200'
-                            }`}
-                          >
-                            {dir.label}
-                          </button>
-                        ))}
+                    <div className="absolute left-0 right-0 top-full mt-1.5 z-30 rounded-xl bg-[#0B0F17]/98 backdrop-blur-xl border border-slate-800 shadow-2xl overflow-hidden">
+                      <div className="px-3 py-1.5 border-b border-slate-800/80 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                        <span>{simpleRouteSearch.trim() ? 'Matching Routes' : 'Popular Live Routes'}</span>
+                        <span>{simpleSearchMatches.length}</span>
                       </div>
-                    )}
+                      <div className="max-h-64 overflow-y-auto divide-y divide-slate-800/60">
+                        {simpleSearchMatches.length === 0 ? (
+                          <div className="px-3 py-5 text-center text-xs text-slate-400">
+                            No routes match &quot;{simpleRouteSearch}&quot;.
+                          </div>
+                        ) : (
+                          simpleSearchMatches.map(({ route, busCount }) => {
+                            const isSelected = selectedRouteId === route.id;
+                            return (
+                              <button
+                                key={route.id}
+                                type="button"
+                                onClick={() => {
+                                  handleSelectRoute(route.id);
+                                  setSimpleRouteSearch('');
+                                  setIsSimpleSearchOpen(false);
+                                }}
+                                className={`w-full px-3 py-2 flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                                  isSelected
+                                    ? 'bg-sky-500/15 text-sky-200'
+                                    : 'hover:bg-slate-900/90 text-slate-200'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span
+                                    className="px-2 py-0.5 rounded font-mono text-[11px] font-bold shrink-0"
+                                    style={{
+                                      backgroundColor: `#${route.color || '0284c7'}`,
+                                      color: `#${route.textColor || 'ffffff'}`,
+                                    }}
+                                  >
+                                    {route.shortName}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-medium text-slate-100 truncate">
+                                      {route.longName}
+                                    </div>
+                                    <div className="text-[10px] text-slate-400 truncate">
+                                      {route.borough}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1 text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
+                                  <Bus className="w-3 h-3 text-sky-400" />
+                                  <span>{busCount}</span>
+                                </div>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
                   </>
-                ) : selectedDepot ? (
-                  <span className="font-semibold text-slate-100 whitespace-nowrap max-w-[160px] truncate">
-                    {selectedDepot.name}
-                  </span>
-                ) : null}
+                )}
+              </div>
+            )}
 
+            {/* 2B. Pro Mode: Filter by Depot Selector Button */}
+            {isProMode && (
+            <div className="pointer-events-auto flex items-center rounded-xl border shadow-lg backdrop-blur-md transition-colors overflow-hidden bg-[#0B0F17]/92 border-slate-700/80">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveMapToolPopover((prev) => (prev === 'DEPOTS' ? 'NONE' : 'DEPOTS'));
+                }}
+                aria-expanded={activeMapToolPopover === 'DEPOTS'}
+                title="Filter map and routes by MTA Bus Depot"
+                className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  activeMapToolPopover === 'DEPOTS' || selectedDepot
+                    ? 'bg-amber-500/18 text-amber-200 hover:bg-amber-500/25'
+                    : 'text-slate-200 hover:bg-slate-900'
+                }`}
+              >
+                <Building2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <span className="max-w-[130px] sm:max-w-[170px] truncate">
+                  {selectedDepot ? selectedDepot.name.replace(/\s+Depot$/i, '') : 'By Depot'}
+                </span>
+                {selectedDepot ? (
+                  <span className="px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-300 font-mono text-[10px] shrink-0">
+                    {selectedDepot.code}
+                  </span>
+                ) : (
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 text-slate-400 transition-transform shrink-0 ${
+                      activeMapToolPopover === 'DEPOTS' ? 'rotate-180 text-amber-300' : ''
+                    }`}
+                  />
+                )}
+              </button>
+              {selectedDepot && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1238,8 +1549,60 @@ export default function App() {
                     handleSelectRoute('ALL');
                     setRouteDirectionFilter('ALL');
                   }}
-                  title="Clear active route/depot filter"
-                  aria-label="Clear filter"
+                  title="Clear depot filter (show all depots)"
+                  aria-label="Clear depot filter"
+                  className="px-2 py-2 bg-amber-500/18 hover:bg-amber-500/30 text-amber-300 hover:text-white border-l border-amber-500/30 transition-colors cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+            )}
+
+            {/* 3. Active Route Selection Chip (only visible when a route is selected) */}
+            {selectedRouteObj && (
+              <div className="pointer-events-auto flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-xl bg-[#0B0F17]/92 backdrop-blur-md border border-slate-700/80 shadow-lg text-xs">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0"
+                  style={{ backgroundColor: `#${selectedRouteObj.color || '38BDF8'}` }}
+                />
+                <span className="font-mono font-bold text-slate-100 whitespace-nowrap">
+                  {selectedRouteObj.shortName}
+                </span>
+
+                {(!isProMode || renderEngine === 'GOOGLE_MAPS_WEBGL') && (
+                  <div className="hidden sm:flex items-center gap-0.5 ml-1 pl-1.5 border-l border-slate-800">
+                    {(
+                      [
+                        { id: 'ALL', label: 'Both' },
+                        { id: '0', label: 'Way 1' },
+                        { id: '1', label: 'Way 2' },
+                      ] as const
+                    ).map((dir) => (
+                      <button
+                        key={dir.id}
+                        type="button"
+                        onClick={() => setRouteDirectionFilter(dir.id)}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          routeDirectionFilter === dir.id
+                            ? 'bg-sky-400/20 text-sky-300'
+                            : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        {dir.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleSelectRoute('ALL');
+                    setRouteDirectionFilter('ALL');
+                  }}
+                  title="Clear active route filter"
+                  aria-label="Clear route filter"
                   className="p-0.5 ml-0.5 text-slate-400 hover:text-white rounded hover:bg-slate-800 transition-colors cursor-pointer"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -1247,10 +1610,11 @@ export default function App() {
               </div>
             )}
 
-            {/* 3. GPS Nearby Button */}
+            {/* 4. GPS Nearby Button */}
             <button
               type="button"
               onClick={() => {
+                setIsSimpleSearchOpen(false);
                 setActiveMapToolPopover((prev) => (prev === 'GPS' ? 'NONE' : 'GPS'));
               }}
               aria-expanded={activeMapToolPopover === 'GPS'}
@@ -1267,7 +1631,37 @@ export default function App() {
               </span>
             </button>
 
-            {/* 4. Map & Tools Popover Button */}
+            {/* 5A. Simple Mode: Compact Light / Dark Map Theme Toggle */}
+            {!isProMode && (
+              <button
+                type="button"
+                onClick={() =>
+                  setGoogleMapColorScheme((prev) => (prev === 'DARK' ? 'LIGHT' : 'DARK'))
+                }
+                title={
+                  googleMapColorScheme === 'DARK'
+                    ? 'Switch to Light Map'
+                    : 'Switch to Dark Map'
+                }
+                aria-label="Toggle Light or Dark Map"
+                className="pointer-events-auto flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur-md transition-colors cursor-pointer whitespace-nowrap bg-[#0B0F17]/92 hover:bg-slate-900 text-slate-200 border-slate-700/80"
+              >
+                {googleMapColorScheme === 'DARK' ? (
+                  <>
+                    <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span className="hidden md:inline">Light</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                    <span className="hidden md:inline">Dark</span>
+                  </>
+                )}
+              </button>
+            )}
+
+            {/* 5B. Pro Mode: Map & Tools Popover Button */}
+            {isProMode && (
             <button
               type="button"
               onClick={() => {
@@ -1277,7 +1671,11 @@ export default function App() {
                     : 'MAP_TOOLS'
                 );
               }}
-              aria-expanded={activeMapToolPopover !== 'NONE' && activeMapToolPopover !== 'GPS'}
+              aria-expanded={
+                activeMapToolPopover === 'MAP_TOOLS' ||
+                activeMapToolPopover === 'LEGEND' ||
+                activeMapToolPopover === 'SPEED'
+              }
               className={`pointer-events-auto flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur-md transition-colors cursor-pointer whitespace-nowrap ${
                 activeMapToolPopover === 'MAP_TOOLS' ||
                 activeMapToolPopover === 'LEGEND' ||
@@ -1294,6 +1692,7 @@ export default function App() {
                 <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
               )}
             </button>
+            )}
           </div>
 
           {/* ON-DEMAND MAP TOOL POPOVERS (Mutually Exclusive — Only One Open At A Time) */}
@@ -1303,6 +1702,157 @@ export default function App() {
                 isExploreDrawerOpen ? 'left-3 sm:left-[370px]' : 'left-3'
               }`}
             >
+              {isProMode && activeMapToolPopover === 'DEPOTS' && (
+                <div className="pointer-events-auto w-[calc(100vw-1.5rem)] sm:w-[340px] rounded-xl bg-[#0B0F17]/96 backdrop-blur-xl border border-slate-800 shadow-2xl overflow-hidden text-xs">
+                  <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Building2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span className="font-semibold text-slate-100 truncate">
+                        Filter by Bus Depot ({depots.length})
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {selectedDepotId !== 'ALL' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleSelectDepot('ALL');
+                            setActiveMapToolPopover('NONE');
+                          }}
+                          className="text-[11px] text-sky-400 hover:text-sky-300 font-medium cursor-pointer"
+                        >
+                          All Depots
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setActiveMapToolPopover('NONE')}
+                        className="p-1 text-slate-400 hover:text-white rounded hover:bg-slate-800 cursor-pointer"
+                        aria-label="Close Depot Filter"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="p-3 border-b border-slate-800/80 space-y-2 bg-slate-950/60">
+                    <div className="relative flex items-center">
+                      <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={depotPopoverSearch}
+                        onChange={(e) => setDepotPopoverSearch(e.target.value)}
+                        placeholder="Search depot or route (e.g. Grand Ave, B62)..."
+                        className="w-full pl-8 pr-7 py-1.5 bg-slate-900 border border-slate-800 focus:border-amber-400/70 rounded-lg text-xs text-slate-100 placeholder:text-slate-500 outline-none"
+                      />
+                      {depotPopoverSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setDepotPopoverSearch('')}
+                          className="absolute right-2 text-slate-400 hover:text-white cursor-pointer"
+                          aria-label="Clear depot search"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-4 gap-1 p-0.5 bg-slate-900 border border-slate-800 rounded-lg">
+                      {(['ALL', 'Brooklyn', 'Queens', 'Manhattan'] as const).map((b) => (
+                        <button
+                          key={b}
+                          type="button"
+                          onClick={() => setDepotPopoverBorough(b)}
+                          className={`py-1 px-1 rounded-md text-[11px] font-medium transition-colors cursor-pointer truncate ${
+                            depotPopoverBorough === b
+                              ? 'bg-amber-400 text-slate-950 font-semibold'
+                              : 'text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          {b === 'ALL' ? 'All' : b}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="max-h-[60vh] overflow-y-auto divide-y divide-slate-800/60">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSelectDepot('ALL');
+                        setActiveMapToolPopover('NONE');
+                      }}
+                      className={`w-full text-left px-3.5 py-2.5 flex items-center justify-between transition-colors cursor-pointer ${
+                        selectedDepotId === 'ALL'
+                          ? 'bg-sky-500/12 text-sky-300'
+                          : 'hover:bg-slate-900/70 text-slate-200'
+                      }`}
+                    >
+                      <span className="font-semibold">All NYC Depots</span>
+                      <span className="font-mono text-[11px] text-slate-400">
+                        {routes.length} routes
+                      </span>
+                    </button>
+
+                    {filteredPopoverDepots.length === 0 ? (
+                      <div className="px-3.5 py-6 text-center text-slate-400">
+                        No depots match &quot;{depotPopoverSearch}&quot;.
+                      </div>
+                    ) : (
+                      filteredPopoverDepots.map((depot) => {
+                        const isSelected = selectedDepotId === depot.id;
+                        const depotRoutes = routes.filter((r) => r.depotId === depot.id);
+                        return (
+                          <button
+                            key={depot.id}
+                            type="button"
+                            onClick={() => {
+                              handleSelectDepot(isSelected ? 'ALL' : depot.id);
+                              setActiveMapToolPopover('NONE');
+                            }}
+                            className={`w-full text-left px-3.5 py-2.5 transition-colors cursor-pointer ${
+                              isSelected
+                                ? 'bg-amber-500/14 border-l-2 border-l-amber-400'
+                                : 'hover:bg-slate-900/70'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold text-slate-100 truncate">
+                                {depot.name}
+                              </span>
+                              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 shrink-0">
+                                {depot.code} · {depot.borough}
+                              </span>
+                            </div>
+                            <div className="mt-1.5 flex items-center justify-between gap-2">
+                              <div className="flex flex-wrap gap-1 min-w-0">
+                                {depotRoutes.slice(0, 6).map((r) => (
+                                  <span
+                                    key={r.id}
+                                    style={{ backgroundColor: `#${r.color || '0284c7'}` }}
+                                    className="px-1.5 py-0.2 rounded font-mono text-[10px] font-bold text-white"
+                                  >
+                                    {r.shortName}
+                                  </span>
+                                ))}
+                                {depotRoutes.length > 6 && (
+                                  <span className="px-1 py-0.2 rounded bg-slate-800 font-mono text-[10px] text-slate-400">
+                                    +{depotRoutes.length - 6}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-mono text-[10px] text-slate-400 shrink-0">
+                                {depotRoutes.length} {depotRoutes.length === 1 ? 'route' : 'routes'}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+
               {activeMapToolPopover === 'GPS' && (
                 <GpsNearbyRoutesCard
                   popoverMode
@@ -1333,7 +1883,7 @@ export default function App() {
                 />
               )}
 
-              {activeMapToolPopover === 'MAP_TOOLS' && (
+              {isProMode && activeMapToolPopover === 'MAP_TOOLS' && (
                 <div className="pointer-events-auto w-[calc(100vw-1.5rem)] sm:w-80 rounded-xl bg-[#0B0F17]/96 backdrop-blur-xl border border-slate-800 shadow-2xl overflow-hidden text-xs">
                   <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
                     <span className="font-semibold text-slate-100">Map &amp; Tools</span>
@@ -1599,7 +2149,7 @@ export default function App() {
                 </div>
               )}
 
-              {activeMapToolPopover === 'LEGEND' && (
+              {isProMode && activeMapToolPopover === 'LEGEND' && (
                 <RouteColorLegendPanel
                   defaultExpanded
                   onClose={() => setActiveMapToolPopover('NONE')}
@@ -1620,7 +2170,7 @@ export default function App() {
                 />
               )}
 
-              {activeMapToolPopover === 'SPEED' && (
+              {isProMode && activeMapToolPopover === 'SPEED' && (
                 <RouteSpeedAnalyticsPanel
                   defaultExpanded
                   onClose={() => setActiveMapToolPopover('NONE')}
@@ -1644,6 +2194,7 @@ export default function App() {
               />
               <div className="fixed top-14 left-0 bottom-0 z-40 w-full sm:w-[356px] shadow-2xl">
                 <DepotCommandPanel
+                  appMode={appMode}
                   depots={depots}
                   routes={routes}
                   activities={activities}
@@ -1667,6 +2218,7 @@ export default function App() {
           {/* Collapsible Right Slide-Over Drawer: Commuter-First Bus Details */}
           {(selectedVehicleRef || journeyTrace) && (
             <BusJourneyInspector
+              appMode={appMode}
               trace={journeyTrace || null}
               activities={activities}
               isLoading={isLoadingTrace}
@@ -1690,7 +2242,7 @@ export default function App() {
       />
 
       <SiriBlueprintModal
-        isOpen={isBlueprintOpen}
+        isOpen={isProMode && isBlueprintOpen}
         onClose={() => setIsBlueprintOpen(false)}
         siriPayload={siriPayload || null}
         journeyTrace={journeyTrace || null}
