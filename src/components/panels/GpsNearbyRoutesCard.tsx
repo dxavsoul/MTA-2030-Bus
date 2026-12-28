@@ -69,7 +69,7 @@ export const GpsNearbyRoutesCard: React.FC<GpsNearbyRoutesCardProps> = ({
     if (popoverMode) {
       return (
         <div
-          className={`pointer-events-auto w-[calc(100vw-1.5rem)] sm:w-88 bg-[#0B0F17]/98 backdrop-blur-xl border border-slate-800 rounded-xl shadow-2xl overflow-hidden text-xs ${className}`}
+          className={`pointer-events-auto w-full max-w-full sm:w-88 bg-[#0B0F17]/98 backdrop-blur-xl border border-slate-800 rounded-xl shadow-2xl overflow-hidden text-xs ${className}`}
         >
           <div className="px-3.5 py-3 border-b border-slate-800 flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -216,7 +216,7 @@ export const GpsNearbyRoutesCard: React.FC<GpsNearbyRoutesCardProps> = ({
 
   // Active GPS State
   return (
-    <div className={`pointer-events-auto flex flex-col ${className}`}>
+    <div className={`pointer-events-auto flex flex-col w-full sm:w-auto max-w-full ${className}`}>
       {/* Minimized Pill Bar (Hidden in popoverMode) */}
       {!popoverMode && (
         <div className="flex items-center gap-1.5 p-1 rounded-xl bg-slate-950/95 backdrop-blur-md border border-sky-500/60 shadow-2xl text-xs">
@@ -262,7 +262,7 @@ export const GpsNearbyRoutesCard: React.FC<GpsNearbyRoutesCardProps> = ({
 
       {/* Expanded Details Card */}
       {(popoverMode || isExpanded) && (
-        <div className={`${popoverMode ? '' : 'mt-2'} w-[calc(100vw-1.5rem)] sm:w-96 max-h-[75vh] flex flex-col bg-[#0A0E17]/98 backdrop-blur-xl border border-slate-800 rounded-xl shadow-2xl overflow-hidden z-40 animate-in fade-in zoom-in-95 duration-150`}>
+        <div className={`${popoverMode ? '' : 'mt-2'} w-full max-w-full sm:w-96 max-h-[calc(100dvh-9.5rem)] sm:max-h-[75vh] flex flex-col bg-[#0A0E17]/98 backdrop-blur-xl border border-slate-800 rounded-xl shadow-2xl overflow-hidden z-40 animate-in fade-in zoom-in-95 duration-150`}>
           {/* Card Header */}
           <div className="p-3.5 border-b border-slate-800 bg-slate-900/40 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -306,10 +306,10 @@ export const GpsNearbyRoutesCard: React.FC<GpsNearbyRoutesCardProps> = ({
 
           {/* Nearest Depot Insight */}
           {nearestDepot && (
-            <div className="px-3.5 py-2 bg-slate-900/60 border-b border-slate-800/80 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-1.5 text-slate-300">
+            <div className="px-3.5 py-2 bg-slate-900/60 border-b border-slate-800/80 flex items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-1.5 text-slate-300 min-w-0 flex-1">
                 <Building2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span className="text-[11px]">
+                <span className="text-[11px] truncate">
                   Closest Depot: <strong>{nearestDepot.depot.name}</strong>
                 </span>
               </div>
@@ -321,9 +321,9 @@ export const GpsNearbyRoutesCard: React.FC<GpsNearbyRoutesCardProps> = ({
 
           {/* Search Radius & Filter Controls */}
           <div className="p-3 border-b border-slate-800 flex flex-col gap-2 bg-slate-950/40">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-slate-300 font-medium">Detection Radius:</span>
-              <div className="flex items-center gap-1">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 text-xs">
+              <span className="text-slate-300 font-medium shrink-0">Detection Radius:</span>
+              <div className="grid grid-cols-4 sm:flex items-center gap-1">
                 {[
                   { r: 800, label: '0.5 mi' },
                   { r: 1500, label: '0.9 mi' },
@@ -334,7 +334,7 @@ export const GpsNearbyRoutesCard: React.FC<GpsNearbyRoutesCardProps> = ({
                     key={item.r}
                     type="button"
                     onClick={() => onSetRadius(item.r)}
-                    className={`px-2 py-0.5 rounded text-[11px] font-mono font-semibold transition-colors cursor-pointer ${
+                    className={`px-1.5 sm:px-2 py-1 sm:py-0.5 rounded text-[11px] font-mono font-semibold text-center transition-colors cursor-pointer whitespace-nowrap ${
                       filterRadiusMeters === item.r
                         ? 'bg-sky-500 text-slate-950 font-bold'
                         : 'bg-slate-900 text-slate-400 hover:text-slate-200 border border-slate-800'
@@ -346,19 +346,19 @@ export const GpsNearbyRoutesCard: React.FC<GpsNearbyRoutesCardProps> = ({
               </div>
             </div>
 
-            <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer pt-1">
-              <span>Filter map to only nearby routes</span>
+            <label className="flex items-center justify-between gap-2 text-xs text-slate-300 cursor-pointer pt-1">
+              <span className="min-w-0 truncate">Filter map to only nearby routes</span>
               <input
                 type="checkbox"
                 checked={filterMapToNearby}
                 onChange={(e) => onToggleFilterMap(e.target.checked)}
-                className="rounded accent-sky-400 w-4 h-4 cursor-pointer"
+                className="rounded accent-sky-400 w-4 h-4 shrink-0 cursor-pointer"
               />
             </label>
           </div>
 
           {/* Nearby Routes List */}
-          <div className="flex-1 overflow-y-auto max-h-60 p-2 space-y-1.5 no-scrollbar">
+          <div className="flex-1 min-h-0 overflow-y-auto max-h-60 p-2 space-y-1.5 no-scrollbar">
             {nearbyRoutes.length === 0 ? (
               <div className="py-6 text-center text-slate-400 text-xs">
                 <Bus className="w-6 h-6 mx-auto mb-2 text-slate-600" />

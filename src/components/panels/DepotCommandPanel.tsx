@@ -304,11 +304,12 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
             <button
               type="button"
               onClick={onSwitchToMap}
-              title="Close drawer"
-              aria-label="Close Explore drawer"
-              className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors cursor-pointer"
+              title="Close routes menu"
+              aria-label="Close routes menu"
+              className="flex items-center gap-1 px-2.5 py-1.5 min-h-[34px] rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 hover:text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4 shrink-0" />
+              <span>Close</span>
             </button>
           )}
         </div>
@@ -419,7 +420,7 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
                   }
                   value={unifiedSearch}
                   onChange={(e) => setUnifiedSearch(e.target.value)}
-                  className="w-full bg-slate-900 border border-slate-800 rounded-lg pl-8 pr-8 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-hidden focus:border-sky-500"
+                  className="w-full bg-slate-900 border border-slate-800 rounded-lg pl-8 pr-8 py-2 text-base sm:text-xs text-slate-100 placeholder:text-slate-500 focus:outline-hidden focus:border-sky-500"
                 />
                 {unifiedSearch && (
                   <button
@@ -779,7 +780,7 @@ export const DepotCommandPanel: React.FC<DepotCommandPanelProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search coach #, destination, stop..."
-                  className="w-full pl-8 pr-3 py-1.5 bg-slate-900/90 border border-slate-800 rounded-md text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
+                  className="w-full pl-8 pr-3 py-1.5 bg-slate-900/90 border border-slate-800 rounded-md text-base sm:text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-sky-500"
                 />
               </div>
 

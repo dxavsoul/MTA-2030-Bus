@@ -7,6 +7,14 @@
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
+  html,
+  body {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+
   body {
     font-family: var(--font-sans);
     background-color: #0B0F17;

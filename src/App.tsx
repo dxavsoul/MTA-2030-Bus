@@ -692,11 +692,11 @@ export default function App() {
   const handleSelectRouteFromPanel = useCallback(
     (routeId: string) => {
       handleSelectRoute(routeId);
-      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      if (!isProMode || (typeof window !== 'undefined' && window.innerWidth < 1280)) {
         setIsExploreDrawerOpen(false);
       }
     },
-    [handleSelectRoute]
+    [handleSelectRoute, isProMode]
   );
 
   const handleSelectVehicleFromPanel = useCallback(
@@ -954,7 +954,7 @@ export default function App() {
     '';
 
   return (
-    <div className="flex flex-col w-screen h-screen bg-[#0B0F17] text-slate-100 overflow-hidden">
+    <div className="flex flex-col w-full h-[100dvh] max-w-full bg-[#0B0F17] text-slate-100 overflow-hidden">
       {gmpQuotaExceeded && (
         <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
           <span>
@@ -1644,7 +1644,7 @@ export default function App() {
 
           {/* SINGLE COMPACT TOP MAP TOOLBAR */}
           <div
-            className={`absolute top-3 right-3 z-30 pointer-events-none flex items-center gap-2 flex-wrap transition-all duration-200 ${
+            className={`absolute top-3 right-3 z-30 pointer-events-none flex items-center gap-1.5 sm:gap-2 flex-wrap transition-all duration-200 ${
               isExploreDrawerOpen ? 'left-3 sm:left-[370px]' : 'left-3'
             }`}
           >
@@ -1659,28 +1659,31 @@ export default function App() {
                 });
               }}
               aria-expanded={isExploreDrawerOpen}
-              className={`pointer-events-auto flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur-md transition-colors cursor-pointer whitespace-nowrap ${
+              className={`pointer-events-auto flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-semibold shadow-lg backdrop-blur-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 isExploreDrawerOpen
                   ? 'bg-sky-400 text-slate-950 border-sky-300'
                   : 'bg-[#0B0F17]/92 hover:bg-slate-900 text-slate-100 border-slate-700/80'
               }`}
             >
-              <PanelLeft className="w-3.5 h-3.5 shrink-0" />
-              <span>Routes</span>
-              <span
-                className={`text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded ${
-                  isExploreDrawerOpen
-                    ? 'bg-slate-950/15 text-slate-950'
-                    : 'bg-slate-800 text-slate-300'
-                }`}
-              >
-                {activities.length}
-              </span>
+              {isExploreDrawerOpen ? (
+                <>
+                  <X className="w-3.5 h-3.5 shrink-0" />
+                  <span>Close</span>
+                </>
+              ) : (
+                <>
+                  <PanelLeft className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">Routes</span>
+                  <span className="text-[10px] font-mono tabular-nums px-1.5 py-0.2 rounded bg-slate-800 text-slate-300">
+                    {activities.length}
+                  </span>
+                </>
+              )}
             </button>
 
             {/* 2A. Simple Mode: Quick Inline Route Search Combobox */}
             {!isProMode && (
-              <div className="pointer-events-auto relative w-52 sm:w-64">
+              <div className="pointer-events-auto relative flex-1 min-w-0 sm:flex-none sm:w-64">
                 <div className="relative flex items-center">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 pointer-events-none" />
                   <input
@@ -1704,7 +1707,7 @@ export default function App() {
                     }}
                     placeholder="Find a route (e.g. B62, Q58)..."
                     aria-label="Search NYC bus routes"
-                    className="w-full pl-8 pr-7 py-2 rounded-xl bg-[#0B0F17]/92 backdrop-blur-md border border-slate-700/80 focus:border-sky-400 text-xs text-slate-100 placeholder:text-slate-400 shadow-lg outline-none transition-colors"
+                    className="w-full pl-8 pr-7 py-1.5 sm:py-2 rounded-xl bg-[#0B0F17]/92 backdrop-blur-md border border-slate-700/80 focus:border-sky-400 text-base sm:text-xs text-slate-100 placeholder:text-slate-400 shadow-lg outline-none transition-colors"
                   />
                   {simpleRouteSearch && (
                     <button
@@ -1975,12 +1978,14 @@ export default function App() {
           {/* ON-DEMAND MAP TOOL POPOVERS (Mutually Exclusive — Only One Open At A Time) */}
           {activeMapToolPopover !== 'NONE' && (
             <div
-              className={`absolute top-16 z-40 pointer-events-none transition-all duration-200 ${
+              className={`absolute right-3 z-40 pointer-events-none transition-all duration-200 sm:right-auto sm:top-16 ${
+                selectedRouteObj ? 'top-[106px]' : 'top-[60px]'
+              } ${
                 isExploreDrawerOpen ? 'left-3 sm:left-[370px]' : 'left-3'
               }`}
             >
               {isProMode && activeMapToolPopover === 'DEPOTS' && (
-                <div className="pointer-events-auto w-[calc(100vw-1.5rem)] sm:w-[340px] rounded-xl bg-[#0B0F17]/96 backdrop-blur-xl border border-slate-800 shadow-2xl overflow-hidden text-xs">
+                <div className="pointer-events-auto w-full max-w-full sm:w-[340px] rounded-xl bg-[#0B0F17]/96 backdrop-blur-xl border border-slate-800 shadow-2xl overflow-hidden text-xs">
                   <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <Building2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -2161,7 +2166,7 @@ export default function App() {
               )}
 
               {isProMode && activeMapToolPopover === 'MAP_TOOLS' && (
-                <div className="pointer-events-auto w-[calc(100vw-1.5rem)] sm:w-80 rounded-xl bg-[#0B0F17]/96 backdrop-blur-xl border border-slate-800 shadow-2xl overflow-hidden text-xs">
+                <div className="pointer-events-auto w-full max-w-full sm:w-80 rounded-xl bg-[#0B0F17]/96 backdrop-blur-xl border border-slate-800 shadow-2xl overflow-hidden text-xs">
                   <div className="px-3.5 py-2.5 border-b border-slate-800 flex items-center justify-between">
                     <span className="font-semibold text-slate-100">Map &amp; Tools</span>
                     <button
@@ -2466,10 +2471,11 @@ export default function App() {
           {isExploreDrawerOpen && (
             <>
               <div
-                className="sm:hidden fixed inset-0 top-14 bg-black/50 z-30"
+                className="xl:hidden absolute inset-0 bg-black/45 backdrop-blur-[1px] z-30 cursor-pointer"
                 onClick={() => setIsExploreDrawerOpen(false)}
+                aria-hidden="true"
               />
-              <div className="fixed top-14 left-0 bottom-0 z-40 w-full sm:w-[356px] shadow-2xl">
+              <div className="absolute inset-y-0 left-0 z-40 w-full sm:w-[356px] max-w-full shadow-2xl">
                 <DepotCommandPanel
                   appMode={appMode}
                   depots={depots}

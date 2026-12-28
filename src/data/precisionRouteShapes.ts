@@ -402,6 +402,9 @@ export const RAW_PRECISION_STREET_PATHS: Record<string, LatLngPoint[]> = {
   // Q67: Official MTA GTFS directional geometry (Long Island City Court Sq - 49th Ave - Borden Ave - Laurel Hill Blvd - 55th Ave - 69th St - Middle Village / Fresh Pond Rd)
   'MTA NYCT_Q67': GTFS_PRECISION_ROUTES['MTA NYCT_Q67'].shapePoints['0'],
 
+  // B32: Official MTA GTFS directional geometry (Williamsburg Bridge Plaza - Kent Ave / Wythe Ave - Franklin St - Pulaski Bridge - 11th St - LIC 44th Dr / 21st St)
+  'MTA NYCT_B32': GTFS_PRECISION_ROUTES['MTA NYCT_B32'].shapePoints['0'],
+
   // Q25: College Point to Jamaica LIRR Station via Kissena Blvd & Parsons Blvd
   'MTA NYCT_Q25': [
     { lat: 40.7912, lng: -73.8485 }, // Poppenhusen Ave & 119th St (College Point)
@@ -604,6 +607,7 @@ const RAW_DIRECTIONAL_STREET_PATHS: Record<
   'MTA NYCT_Q39': GTFS_PRECISION_ROUTES['MTA NYCT_Q39'].shapePoints,
   'MTA NYCT_Q29': GTFS_PRECISION_ROUTES['MTA NYCT_Q29'].shapePoints,
   'MTA NYCT_Q67': GTFS_PRECISION_ROUTES['MTA NYCT_Q67'].shapePoints,
+  'MTA NYCT_B32': GTFS_PRECISION_ROUTES['MTA NYCT_B32'].shapePoints,
 };
 
 /**
