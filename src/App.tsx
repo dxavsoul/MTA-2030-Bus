@@ -516,7 +516,7 @@ export default function App() {
     return !pausedRoutesSet.has(selectedVehicleActivity.MonitoredVehicleJourney.LineRef);
   }, [isProMode, isCurrentSelectionAutoSyncActive, selectedVehicleActivity, pausedRoutesSet]);
 
-  const { data: journeyTrace, isLoading: isLoadingTrace } = useSWR(
+  const { data: rawJourneyTrace, isLoading: isLoadingTrace } = useSWR(
     selectedVehicleRef ? ['siri-monitored-journey', selectedVehicleRef] : null,
     () => fetchSiriMonitoredVehicleJourney(selectedVehicleRef!),
     {
@@ -526,6 +526,7 @@ export default function App() {
       keepPreviousData: true,
     }
   );
+  const journeyTrace = selectedVehicleRef ? rawJourneyTrace ?? null : null;
 
   const effectiveScheduleRouteId = useMemo(() => {
     if (selectedRouteId !== 'ALL') return selectedRouteId;
@@ -2530,10 +2531,10 @@ export default function App() {
           )}
 
           {/* Collapsible Right Slide-Over Drawer: Commuter-First Bus Details */}
-          {(selectedVehicleRef || journeyTrace) && (
+          {selectedVehicleRef && (
             <BusJourneyInspector
               appMode={appMode}
-              trace={journeyTrace || null}
+              trace={journeyTrace}
               activities={activities}
               isLoading={isLoadingTrace}
               cameraPreset={cameraPreset}

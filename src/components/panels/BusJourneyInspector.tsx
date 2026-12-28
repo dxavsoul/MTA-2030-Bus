@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Crosshair,
@@ -60,6 +60,14 @@ export const BusJourneyInspector: React.FC<BusJourneyInspectorProps> = ({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const isProMode = appMode === 'PRO';
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
   if (!trace && !isLoading) return null;
 
   const mvj = trace?.MonitoredVehicleJourney;
@@ -87,52 +95,66 @@ export const BusJourneyInspector: React.FC<BusJourneyInspectorProps> = ({
   const onwardCalls = mvj?.OnwardCalls?.OnwardCall?.slice(1, 7) ?? [];
 
   return (
-    <aside
-      aria-label="Bus Details"
-      className="fixed top-auto sm:top-14 right-0 bottom-0 inset-x-0 sm:inset-x-auto sm:w-[360px] max-h-[78vh] sm:max-h-none bg-[#0D131F]/96 border-t sm:border-t-0 sm:border-l border-slate-800 rounded-t-2xl sm:rounded-none shadow-2xl backdrop-blur-xl flex flex-col z-40 overflow-hidden"
-    >
-      {/* Mobile Drawer Grab Handle */}
-      <div className="w-10 h-1 bg-slate-700 rounded-full mx-auto mt-2 mb-1 sm:hidden shrink-0" />
-
-      {/* Clean Commuter Header */}
-      <div className="px-4 py-3.5 border-b border-slate-800/90 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          {trace && mvj ? (
-            <>
-              <div className="flex items-center gap-2">
-                <span
-                  className="px-2 py-0.5 rounded font-mono text-xs font-bold text-white shrink-0"
-                  style={{ backgroundColor: routeColor }}
-                >
-                  {trace.PublishedLineName}
-                </span>
-                <span className="text-xs text-slate-400 font-mono tabular-nums truncate">
-                  Coach #{trace.VehicleRef.replace('MTA NYCT_', '')} ·{' '}
-                  {isArticulated ? '60ft' : '40ft'}
-                </span>
-              </div>
-              <h2 className="text-sm font-semibold text-slate-100 mt-1.5 leading-snug line-clamp-2">
-                To {mvj.DestinationName}
-              </h2>
-            </>
-          ) : (
-            <div className="space-y-2">
-              <div className="h-5 w-28 bg-slate-800 rounded" />
-              <div className="h-4 w-48 bg-slate-800/70 rounded" />
-            </div>
-          )}
-        </div>
-
+    <>
+      {/* Mobile tap-outside scrim above the bottom sheet so riders can tap outside or press X */}
+      <div
+        aria-hidden="true"
+        onClick={onClose}
+        className="fixed inset-0 bg-black/35 sm:hidden z-30"
+      />
+      <aside
+        aria-label="Bus Details"
+        className="fixed top-auto sm:top-14 right-0 bottom-0 inset-x-0 sm:inset-x-auto sm:w-[360px] max-h-[78dvh] sm:max-h-none bg-[#0D131F]/96 border-t sm:border-t-0 sm:border-l border-slate-800 rounded-t-2xl sm:rounded-none shadow-2xl backdrop-blur-xl flex flex-col z-40 overflow-hidden"
+      >
+        {/* Mobile Drawer Grab Handle (tap to close) */}
         <button
           type="button"
           onClick={onClose}
-          title="Close Bus Details"
-          aria-label="Close Bus Details"
-          className="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-100 hover:border-slate-700 transition-colors shrink-0 cursor-pointer"
+          aria-label="Dismiss Bus Details"
+          className="w-full py-2 flex items-center justify-center sm:hidden shrink-0 cursor-pointer"
         >
-          <X className="w-4 h-4" />
+          <span className="w-10 h-1 bg-slate-600 rounded-full" />
         </button>
-      </div>
+
+        {/* Clean Commuter Header */}
+        <div className="px-4 py-3 sm:py-3.5 border-b border-slate-800/90 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            {trace && mvj ? (
+              <>
+                <div className="flex items-center gap-2">
+                  <span
+                    className="px-2 py-0.5 rounded font-mono text-xs font-bold text-white shrink-0"
+                    style={{ backgroundColor: routeColor }}
+                  >
+                    {trace.PublishedLineName}
+                  </span>
+                  <span className="text-xs text-slate-400 font-mono tabular-nums truncate">
+                    Coach #{trace.VehicleRef.replace('MTA NYCT_', '')} ·{' '}
+                    {isArticulated ? '60ft' : '40ft'}
+                  </span>
+                </div>
+                <h2 className="text-sm font-semibold text-slate-100 mt-1.5 leading-snug line-clamp-2">
+                  To {mvj.DestinationName}
+                </h2>
+              </>
+            ) : (
+              <div className="space-y-2">
+                <div className="h-5 w-28 bg-slate-800 rounded" />
+                <div className="h-4 w-48 bg-slate-800/70 rounded" />
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            title="Close Bus Details"
+            aria-label="Close Bus Details"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg bg-slate-900 border border-slate-700/80 text-slate-300 hover:text-white hover:bg-slate-800 hover:border-slate-600 transition-colors shrink-0 cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
       {isLoading && !trace ? (
         <div className="p-4 space-y-3">
@@ -404,6 +426,7 @@ export const BusJourneyInspector: React.FC<BusJourneyInspectorProps> = ({
           )}
         </div>
       ) : null}
-    </aside>
+      </aside>
+    </>
   );
 };
