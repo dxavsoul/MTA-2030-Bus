@@ -245,7 +245,7 @@ export const RouteColorLegendPanel: React.FC<RouteColorLegendPanelProps> = ({
     const perm = await requestNotificationPermission();
     setNotificationPermissionState(perm);
     if (perm === 'granted') {
-      sendBrowserNotification('MetroGlass NYC Bus Alerts Enabled', {
+      sendBrowserNotification('MTA Bus 2030 Alerts Enabled', {
         body: 'You will receive notifications when buses are within 5 minutes of your stop.',
       });
       playTransitAlertChime();
@@ -272,7 +272,7 @@ export const RouteColorLegendPanel: React.FC<RouteColorLegendPanelProps> = ({
     playTransitAlertChime();
 
     const fired = sendBrowserNotification(
-      `MetroGlass Alert: Bus #${busNumber} Approaching!`,
+      `MTA Bus 2030 Alert: Bus #${busNumber} Approaching!`,
       {
         body: `${testRoute.shortName} Bus #${busNumber} is within 5 minutes of ${stopName} (ETA: ~3 min).`,
         tag: `test-bus-alert-${Date.now()}`,
@@ -362,7 +362,7 @@ export const RouteColorLegendPanel: React.FC<RouteColorLegendPanelProps> = ({
   const handleSimulateAlertTrigger = (alert: BusArrivalAlert) => {
     playTransitAlertChime();
     sendBrowserNotification(
-      `MetroGlass Alert: Bus #${alert.vehicleNumber} is within 5 minutes!`,
+      `MTA Bus 2030 Alert: Bus #${alert.vehicleNumber} is within 5 minutes!`,
       {
         body: `${alert.routeShortName} Bus #${alert.vehicleNumber} is now within 5 minutes of ${alert.stopName} (ETA: ~3.5 min).`,
         tag: `alert-${alert.id}`,
@@ -449,7 +449,7 @@ export const RouteColorLegendPanel: React.FC<RouteColorLegendPanelProps> = ({
               ? 'Arriving right now'
               : `ETA: ~${Math.max(1, Math.round(etaMinutes))} min`;
           sendBrowserNotification(
-            `MetroGlass Alert: Bus #${alert.vehicleNumber} Approaching!`,
+            `MTA Bus 2030 Alert: Bus #${alert.vehicleNumber} Approaching!`,
             {
               body: `${alert.routeShortName} Bus #${alert.vehicleNumber} is within 5 minutes of ${alert.stopName}! (${etaText})`,
               tag: `bus-alert-${alert.id}`,
@@ -1285,7 +1285,7 @@ export const RouteColorLegendPanel: React.FC<RouteColorLegendPanelProps> = ({
                 <p className="text-[11px] text-slate-300 leading-relaxed">
                   As soon as your selected bus is estimated to be{' '}
                   <span className="text-amber-300 font-semibold">5 minutes or less</span> from
-                  your chosen stop, MetroGlass will dispatch a native browser notification and
+                  your chosen stop, MTA Bus 2030 will dispatch a native browser notification and
                   play an authentic transit chime.
                 </p>
               </div>

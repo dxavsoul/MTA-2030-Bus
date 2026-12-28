@@ -113,6 +113,7 @@ export async function fetchEnvConfigStatus(): Promise<{
   googleMapsKeyConfigured: boolean;
   googleMapsApiKey: string;
   mapId: string;
+  gaMeasurementId?: string;
   siriVersion: string;
   obaVersion: number;
   serverTimestamp: string;

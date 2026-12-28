@@ -39,6 +39,18 @@ function getGoogleMapsApiKey(): string {
   return raw.trim();
 }
 
+function getGaMeasurementId(): string {
+  const raw =
+    process.env.VITE_GA_MEASUREMENT_ID ||
+    process.env.GA_MEASUREMENT_ID ||
+    '';
+  const trimmed = raw.trim();
+  if (!/^(G|AW|DC|GT)-[A-Z0-9]+$/i.test(trimmed)) {
+    return '';
+  }
+  return trimmed;
+}
+
 function encodePolyline(points: Array<{ lat: number; lng: number }>): string {
   let lastLat = 0;
   let lastLng = 0;
@@ -93,11 +105,13 @@ async function startServer() {
   app.get('/api/config/status', (_req, res) => {
     const mtaKey = getMtaApiKey();
     const mapsKey = getGoogleMapsApiKey();
+    const gaMeasurementId = getGaMeasurementId();
     res.json({
       mtaApiKeyConfigured: Boolean(mtaKey),
       googleMapsKeyConfigured: Boolean(mapsKey),
       googleMapsApiKey: mapsKey,
       mapId: process.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID',
+      gaMeasurementId,
       siriVersion: '2.0',
       obaVersion: 2,
       serverTimestamp: new Date().toISOString(),
@@ -473,7 +487,7 @@ async function startServer() {
   const server = app.listen(port, host, () => {
     console.log(`  ➜  Local:   http://localhost:${port}/`);
     console.log(`  ➜  Network: http://${host}:${port}/`);
-    console.log(`MetroGlass NYC server ready on http://${host}:${port}`);
+    console.log(`MTA Bus 2030 server ready on http://${host}:${port}`);
   });
 
   server.on('error', (err: NodeJS.ErrnoException) => {

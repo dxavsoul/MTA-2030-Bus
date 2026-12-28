@@ -8,6 +8,7 @@ import {
   RotateCcw,
   Shield,
   Bell,
+  BellRing,
   UserPlus,
   LogIn,
   LogOut,
@@ -72,8 +73,26 @@ import {
   subscribeDepotRouteOverrides,
   subscribeAdWordsCampaigns,
   subscribeTransitAlerts,
+  subscribeUserSubscriptions,
 } from './services/firebaseClient';
-import { AdWordsCampaign, TransitAlert } from './types/admin';
+import { AdWordsCampaign, RouteSubscription, TransitAlert } from './types/admin';
+import {
+  initGoogleAnalytics,
+  syncSeoDocumentMetadata,
+  trackEvent,
+  trackPageView,
+} from './services/analytics';
+import {
+  ALERTS_UPDATED_EVENT,
+  ArrivalNotificationToast,
+  calculateBusEtaToStop,
+  findClosestApproachingBusForRoute,
+  loadLocalRouteSubscriptions,
+  loadStoredAlerts,
+  playTransitAlertChime,
+  saveStoredAlerts,
+  sendBrowserNotification,
+} from './services/busAlertService';
 
 export default function App() {
   const { currentUser, isAdmin, signIn, signOut } = useAuth();
@@ -100,10 +119,18 @@ export default function App() {
   const [activeView, setActiveView] = useState<'LIVE_MAP' | 'ADMIN_DASHBOARD'>('LIVE_MAP');
   const [isCommuterAlertsOpen, setIsCommuterAlertsOpen] = useState<boolean>(false);
 
-  // Firestore Live States
+  // Firestore & Local Notification States
   const [depotOverrides, setDepotOverrides] = useState<Record<string, string>>({});
   const [adwordsCampaigns, setAdwordsCampaigns] = useState<AdWordsCampaign[]>([]);
   const [transitAlerts, setTransitAlerts] = useState<TransitAlert[]>([]);
+  const [userRouteSubscriptions, setUserRouteSubscriptions] = useState<RouteSubscription[]>(() =>
+    loadLocalRouteSubscriptions()
+  );
+  const [storedBusAlertsCount, setStoredBusAlertsCount] = useState<number>(
+    () => loadStoredAlerts().filter((a) => a.isActive && !a.hasTriggered).length
+  );
+  const [arrivalToast, setArrivalToast] = useState<ArrivalNotificationToast | null>(null);
+  const lastTriggeredSubRef = useRef<Record<string, number>>({});
 
   // Default to ALL NYC Depots so all routes across Queens, Brooklyn, and Manhattan appear immediately on the map
   const [selectedDepotId, setSelectedDepotId] = useState<string>('ALL');
@@ -610,6 +637,7 @@ export default function App() {
   const handleChangeAppMode = useCallback(
     (nextMode: 'SIMPLE' | 'PRO') => {
       setAppMode(nextMode);
+      trackEvent('mode_switch', { app_mode: nextMode });
       setIsSimpleSearchOpen(false);
       if (nextMode === 'SIMPLE') {
         setActiveView('LIVE_MAP');
@@ -633,11 +661,13 @@ export default function App() {
     setSelectedDepotId(depotId);
     setSelectedRouteId('ALL');
     setSelectedVehicleRef(null);
+    trackEvent('select_depot', { depot_id: depotId });
   }, []);
 
   const handleSelectRoute = useCallback(
     (routeId: string) => {
       setSelectedRouteId(routeId);
+      trackEvent('select_route', { route_id: routeId });
       if (routeId !== 'ALL') {
         const routeObj = routes.find((r) => r.id === routeId || r.shortName === routeId);
         if (routeObj && selectedDepotId !== 'ALL' && routeObj.depotId !== selectedDepotId) {
@@ -651,6 +681,7 @@ export default function App() {
   const handleSelectVehicle = useCallback((vehicleRef: string | null) => {
     setSelectedVehicleRef(vehicleRef);
     if (vehicleRef) {
+      trackEvent('inspect_bus', { vehicle_ref: vehicleRef });
       setActiveMapToolPopover('NONE');
       if (typeof window !== 'undefined' && window.innerWidth < 1280) {
         setIsExploreDrawerOpen(false);
@@ -678,10 +709,244 @@ export default function App() {
     [handleSelectVehicle]
   );
 
+  // Google Analytics 4 initialization (build-time VITE_GA_MEASUREMENT_ID or runtime /api/config/status)
+  const gaMeasurementId =
+    (import.meta.env.VITE_GA_MEASUREMENT_ID as string | undefined) ||
+    envConfig?.gaMeasurementId ||
+    '';
+
+  useEffect(() => {
+    if (gaMeasurementId) {
+      initGoogleAnalytics(gaMeasurementId);
+    }
+  }, [gaMeasurementId]);
+
+  // Dynamic SEO metadata & GA4 page view tracking for SPA state changes
+  useEffect(() => {
+    let title = 'MTA Bus 2030 – Live NYC MTA Bus Tracker & 3D Map';
+    let description =
+      'Track live NYC MTA buses in real time across Brooklyn, Queens, and Manhattan. Check nearby stops, live ETAs, 3D city views, and route speed analytics.';
+    let pagePath = '/';
+
+    if (activeView === 'ADMIN_DASHBOARD') {
+      title = 'Operations Admin – MTA Bus 2030';
+      description = 'Manage NYC MTA depots, fleet alerts, and transit telemetry on MTA Bus 2030.';
+      pagePath = '/admin';
+    } else if (selectedRouteObj) {
+      title = `${selectedRouteObj.shortName} Live Bus Tracker – MTA Bus 2030`;
+      description = `Track live ${selectedRouteObj.shortName} (${selectedRouteObj.longName}) MTA buses in real time with stop ETAs and arrival alerts on MTA Bus 2030.`;
+      pagePath = `/?route=${encodeURIComponent(selectedRouteObj.shortName)}`;
+    }
+
+    syncSeoDocumentMetadata({ title, description });
+    trackPageView(pagePath, title);
+  }, [activeView, selectedRouteObj, gaMeasurementId]);
+
+  // Sync user route subscriptions (Firestore when signed in, localStorage for guests)
+  useEffect(() => {
+    const syncLocalCounts = () => {
+      setStoredBusAlertsCount(loadStoredAlerts().filter((a) => a.isActive && !a.hasTriggered).length);
+      if (!currentUser) {
+        setUserRouteSubscriptions(loadLocalRouteSubscriptions());
+      }
+    };
+
+    syncLocalCounts();
+
+    let unsubCloud: (() => void) | undefined;
+    if (currentUser?.uid) {
+      unsubCloud = subscribeUserSubscriptions(currentUser.uid, (subs) => {
+        setUserRouteSubscriptions(subs);
+      });
+    }
+
+    window.addEventListener(ALERTS_UPDATED_EVENT, syncLocalCounts);
+    window.addEventListener('storage', syncLocalCounts);
+
+    return () => {
+      if (unsubCloud) unsubCloud();
+      window.removeEventListener(ALERTS_UPDATED_EVENT, syncLocalCounts);
+      window.removeEventListener('storage', syncLocalCounts);
+    };
+  }, [currentUser]);
+
+  // Auto-dismiss in-app arrival notification toast after 12 seconds
+  useEffect(() => {
+    if (!arrivalToast) return;
+    const timer = window.setTimeout(() => {
+      setArrivalToast(null);
+    }, 12000);
+    return () => window.clearTimeout(timer);
+  }, [arrivalToast]);
+
+  // Keep fresh refs for the persistent background arrival alert monitor
+  const activitiesRef = useRef(activities);
+  activitiesRef.current = activities;
+  const routesRef = useRef(routes);
+  routesRef.current = routes;
+  const userSubsRef = useRef(userRouteSubscriptions);
+  userSubsRef.current = userRouteSubscriptions;
+  const activePopoverRef = useRef(activeMapToolPopover);
+  activePopoverRef.current = activeMapToolPopover;
+
+  // Persistent background arrival monitor (works in Simple & Pro mode even when modals/popovers are closed)
+  useEffect(() => {
+    const checkArrivalNotifications = () => {
+      const currentActivities = activitiesRef.current;
+      if (currentActivities.length === 0) return;
+
+      const nowMs = Date.now();
+      const cooldownMs = 5 * 60 * 1000;
+
+      // 1. Evaluate saved Commuter Route Subscriptions (guest localStorage or signed-in Firestore)
+      const subs = userSubsRef.current;
+      for (const sub of subs) {
+        const routeObj = routesRef.current.find((r) => r.id === sub.routeId);
+        const routeDef = ROUTE_CATALOG.find(
+          (rc) => rc.route.id === sub.routeId || rc.route.shortName === routeObj?.shortName
+        );
+        const routeShortName =
+          routeObj?.shortName ||
+          routeDef?.route.shortName ||
+          sub.routeId.replace(/^MTA\s+(?:NYCT|BC)_/i, '');
+        const routeColor = routeObj?.color || routeDef?.route.color || '#38BDF8';
+
+        let targetStopName: string | undefined;
+        if (sub.stopId && routeDef) {
+          const allStops = [
+            ...routeDef.stops,
+            ...(routeDef.directionalStops?.['0'] || []),
+            ...(routeDef.directionalStops?.['1'] || []),
+          ];
+          targetStopName = allStops.find((s) => s.id === sub.stopId)?.name;
+        }
+
+        const closest = findClosestApproachingBusForRoute(
+          currentActivities,
+          sub.routeId,
+          sub.stopId,
+          targetStopName
+        );
+
+        if (closest && closest.etaMinutes <= sub.alertMinutesThreshold && closest.etaMinutes >= 0) {
+          const vehicleRef = closest.activity.MonitoredVehicleJourney.VehicleRef;
+          const cooldownKey = `${sub.id}::${vehicleRef}`;
+          const lastFired = lastTriggeredSubRef.current[cooldownKey] || 0;
+
+          if (nowMs - lastFired >= cooldownMs) {
+            lastTriggeredSubRef.current[cooldownKey] = nowMs;
+            const etaLabel =
+              closest.etaMinutes < 1
+                ? 'arriving now'
+                : `${Math.max(1, Math.round(closest.etaMinutes))} min away`;
+            const title = `MTA Bus 2030: ${routeShortName} Bus #${closest.vehicleNumber} Approaching`;
+            const body = `Bus #${closest.vehicleNumber} is ${etaLabel} from ${closest.stopName}.`;
+
+            playTransitAlertChime();
+            sendBrowserNotification(title, {
+              body,
+              tag: `mta-sub-${sub.id}`,
+            });
+            setArrivalToast({
+              id: `sub-${sub.id}-${nowMs}`,
+              routeId: sub.routeId,
+              routeShortName,
+              routeColor,
+              vehicleRef,
+              vehicleNumber: closest.vehicleNumber,
+              stopName: closest.stopName,
+              etaMinutes: closest.etaMinutes,
+              thresholdMinutes: sub.alertMinutesThreshold,
+              title,
+              body,
+            });
+            trackEvent('arrival_alert_triggered', {
+              source: 'route_subscription',
+              route: routeShortName,
+              eta_minutes: closest.etaMinutes,
+            });
+          }
+        }
+      }
+
+      // 2. Evaluate specific bus 5-min arrival alerts when Legend popover is closed
+      if (activePopoverRef.current !== 'LEGEND') {
+        const storedAlerts = loadStoredAlerts();
+        let alertsChanged = false;
+        const updatedAlerts = storedAlerts.map((alert) => {
+          if (!alert.isActive || alert.hasTriggered) return alert;
+
+          const activity = currentActivities.find(
+            (a) => a.MonitoredVehicleJourney.VehicleRef === alert.vehicleRef
+          );
+          if (!activity) return alert;
+
+          const etaRes = calculateBusEtaToStop(activity, alert.stopId, alert.stopName);
+          if (
+            etaRes.etaMinutes !== null &&
+            etaRes.etaMinutes <= alert.thresholdMinutes &&
+            etaRes.etaMinutes >= -0.5
+          ) {
+            alertsChanged = true;
+            const safeEta = Math.max(0, etaRes.etaMinutes);
+            const etaLabel =
+              safeEta < 1 ? 'arriving now' : `${Math.max(1, Math.round(safeEta))} min away`;
+            const title = `MTA Bus 2030: ${alert.routeShortName} Bus #${alert.vehicleNumber} Arriving`;
+            const body = `Bus #${alert.vehicleNumber} is ${etaLabel} from ${alert.stopName}.`;
+
+            playTransitAlertChime();
+            sendBrowserNotification(title, {
+              body,
+              tag: `mta-bus-alert-${alert.id}`,
+            });
+            setArrivalToast({
+              id: `bus-alert-${alert.id}-${nowMs}`,
+              routeId: alert.routeId,
+              routeShortName: alert.routeShortName,
+              routeColor: alert.routeColor,
+              vehicleRef: alert.vehicleRef,
+              vehicleNumber: alert.vehicleNumber,
+              stopName: alert.stopName,
+              etaMinutes: safeEta,
+              thresholdMinutes: alert.thresholdMinutes,
+              title,
+              body,
+            });
+            trackEvent('arrival_alert_triggered', {
+              source: 'bus_stop_alert',
+              route: alert.routeShortName,
+              eta_minutes: safeEta,
+            });
+
+            return {
+              ...alert,
+              hasTriggered: true,
+              triggeredAt: new Date().toISOString(),
+              lastEtaMinutes: safeEta,
+              lastCheckedAt: new Date().toISOString(),
+            };
+          }
+
+          return alert;
+        });
+
+        if (alertsChanged) {
+          saveStoredAlerts(updatedAlerts);
+        }
+      }
+    };
+
+    checkArrivalNotifications();
+    const interval = window.setInterval(checkArrivalNotifications, 4000);
+    return () => window.clearInterval(interval);
+  }, []);
+
   const activeAlertsCount = useMemo(
     () => transitAlerts.filter((a) => a.isActive).length,
     [transitAlerts]
   );
+
+  const personalAlertsCount = userRouteSubscriptions.length + storedBusAlertsCount;
 
   const clientGoogleMapsKey =
     (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ||
@@ -719,7 +984,7 @@ export default function App() {
             }}
             className="text-sm sm:text-base lg:text-lg font-bold tracking-tight text-slate-100 whitespace-nowrap truncate min-w-0 font-display"
           >
-            MetroGlass<span className="hidden sm:inline"> NYC</span>
+            MTA Bus 2030
           </a>
 
           {/* Simple / Pro Mode Segmented Switcher */}
@@ -774,7 +1039,10 @@ export default function App() {
               >
                 <button
                   type="button"
-                  onClick={() => setRenderEngine('GOOGLE_MAPS_WEBGL')}
+                  onClick={() => {
+                    setRenderEngine('GOOGLE_MAPS_WEBGL');
+                    trackEvent('switch_map_engine', { engine: '2D' });
+                  }}
                   title="2D Street Map"
                   className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     renderEngine === 'GOOGLE_MAPS_WEBGL'
@@ -790,6 +1058,7 @@ export default function App() {
                   onClick={() => {
                     setRenderEngine('NYC_3D_CACHE');
                     setShowBuildings(true);
+                    trackEvent('switch_map_engine', { engine: '3D' });
                   }}
                   title="3D City Map"
                   className={`flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
@@ -1133,14 +1402,20 @@ export default function App() {
           <button
             type="button"
             onClick={() => setIsCommuterAlertsOpen(true)}
-            title="Commuter service alerts"
-            aria-label="Commuter service alerts"
+            title="Bus arrival notifications & commuter alerts"
+            aria-label="Bus arrival notifications"
             className="relative flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
           >
             <Bell className="w-3.5 h-3.5 text-amber-400" />
             <span className="hidden md:inline">Alerts</span>
-            {activeAlertsCount > 0 && (
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+            {personalAlertsCount > 0 ? (
+              <span className="px-1.5 py-0.5 text-[10px] leading-none font-mono font-bold rounded-full bg-amber-400 text-slate-950 shrink-0">
+                {personalAlertsCount}
+              </span>
+            ) : (
+              activeAlertsCount > 0 && (
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+              )
             )}
           </button>
 
@@ -1223,6 +1498,7 @@ export default function App() {
                           type="button"
                           onClick={() => {
                             setRenderEngine('GOOGLE_MAPS_WEBGL');
+                            trackEvent('switch_map_engine', { engine: '2D' });
                             setIsMoreMenuOpen(false);
                           }}
                           className={`flex items-center justify-center gap-1.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
@@ -1239,6 +1515,7 @@ export default function App() {
                           onClick={() => {
                             setRenderEngine('NYC_3D_CACHE');
                             setShowBuildings(true);
+                            trackEvent('switch_map_engine', { engine: '3D' });
                             setIsMoreMenuOpen(false);
                           }}
                           className={`flex items-center justify-center gap-1.5 py-1.5 rounded-md font-semibold transition-colors cursor-pointer ${
@@ -2235,10 +2512,86 @@ export default function App() {
         </main>
       )}
 
+      {/* Global Live Arrival Notification Toast */}
+      {arrivalToast && (
+        <div
+          role="status"
+          aria-live="assertive"
+          className="fixed top-16 right-3 sm:right-5 z-50 w-[calc(100vw-1.5rem)] sm:w-96 bg-[#0B0F17]/95 backdrop-blur-xl border border-amber-400/50 rounded-2xl shadow-2xl p-3.5 text-slate-100"
+        >
+          <div className="flex items-start gap-3">
+            <div
+              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border border-white/15"
+              style={{ backgroundColor: `${arrivalToast.routeColor}26` }}
+            >
+              <BellRing className="w-4 h-4 text-amber-400" />
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 mb-0.5">
+                <span
+                  className="px-1.5 py-0.5 rounded text-[10px] font-bold text-white shrink-0"
+                  style={{ backgroundColor: arrivalToast.routeColor }}
+                >
+                  {arrivalToast.routeShortName}
+                </span>
+                <span className="text-[11px] font-mono text-amber-300 font-semibold">
+                  {arrivalToast.etaMinutes < 1
+                    ? 'Arriving now'
+                    : `${Math.max(1, Math.round(arrivalToast.etaMinutes))} min away`}
+                </span>
+              </div>
+              <div className="text-xs font-bold text-white leading-snug">
+                {arrivalToast.title}
+              </div>
+              <p className="text-[11px] text-slate-300 mt-0.5 leading-relaxed">
+                {arrivalToast.body}
+              </p>
+
+              <div className="flex items-center gap-2 mt-2.5">
+                {arrivalToast.vehicleRef && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSelectRoute(arrivalToast.routeId);
+                      handleSelectVehicle(arrivalToast.vehicleRef || null);
+                      setActiveView('LIVE_MAP');
+                      setArrivalToast(null);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-[11px] font-semibold transition-colors cursor-pointer"
+                  >
+                    Track Bus #{arrivalToast.vehicleNumber}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setArrivalToast(null)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-medium transition-colors cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setArrivalToast(null)}
+              aria-label="Dismiss notification"
+              className="p-1 text-slate-400 hover:text-white rounded-md hover:bg-slate-800 transition-colors shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       <CommuterAlertsModal
         isOpen={isCommuterAlertsOpen}
         onClose={() => setIsCommuterAlertsOpen(false)}
         availableRoutes={routes}
+        activities={activities}
+        defaultRouteId={selectedRouteId}
+        onTriggerTestToast={(toast) => setArrivalToast(toast)}
       />
 
       <SiriBlueprintModal

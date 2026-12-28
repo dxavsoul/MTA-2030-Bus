@@ -31,6 +31,18 @@ function getGoogleMapsApiKey(): string {
   return raw.trim();
 }
 
+function getGaMeasurementId(): string {
+  const raw =
+    process.env.VITE_GA_MEASUREMENT_ID ||
+    process.env.GA_MEASUREMENT_ID ||
+    '';
+  const trimmed = raw.trim();
+  if (!/^(G|AW|DC|GT)-[A-Z0-9]+$/i.test(trimmed)) {
+    return '';
+  }
+  return trimmed;
+}
+
 function encodePolyline(points: Array<{ lat: number; lng: number }>): string {
   let lastLat = 0;
   let lastLng = 0;
@@ -79,12 +91,14 @@ export function mtaApiPlugin(): Plugin {
         if (pathname === '/api/config/status') {
           const mtaKey = getMtaApiKey();
           const mapsKey = getGoogleMapsApiKey();
+          const gaMeasurementId = getGaMeasurementId();
           res.end(
             JSON.stringify({
               mtaApiKeyConfigured: Boolean(mtaKey),
               googleMapsKeyConfigured: Boolean(mapsKey),
               googleMapsApiKey: mapsKey,
               mapId: process.env.VITE_GOOGLE_MAPS_MAP_ID || 'DEMO_MAP_ID',
+              gaMeasurementId,
               siriVersion: '2.0',
               obaVersion: 2,
               serverTimestamp: new Date().toISOString(),

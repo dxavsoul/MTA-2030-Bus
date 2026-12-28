@@ -86,7 +86,7 @@ export const SiriBlueprintModal: React.FC<SiriBlueprintModalProps> = ({
         <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-lg font-bold text-slate-100 font-display">
-              MetroGlass NYC · WebGL 3D Shader & MTA SIRI Blueprint
+              MTA Bus 2030 · WebGL 3D Shader & MTA SIRI Blueprint
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
               Production architecture for Queens & Brooklyn depot fleet monitoring, 45% transparent

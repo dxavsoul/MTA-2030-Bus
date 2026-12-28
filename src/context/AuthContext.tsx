@@ -421,7 +421,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                 <div>
                   <h2 id="auth-modal-title" className="text-base font-bold text-slate-100">
                     {authModalMode === 'login'
-                      ? 'Log In to MetroGlass NYC'
+                      ? 'Log In to MTA Bus 2030'
                       : 'Create Commuter Account'}
                   </h2>
                   <p className="text-xs text-slate-400">

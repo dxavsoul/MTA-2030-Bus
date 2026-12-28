@@ -17,10 +17,12 @@ COPY . .
 # always restrict it by HTTP referrer and API scope in Google Cloud Console.
 ARG VITE_GOOGLE_MAPS_API_KEY=""
 ARG VITE_GOOGLE_MAPS_MAP_ID="DEMO_MAP_ID"
+ARG VITE_GA_MEASUREMENT_ID=""
 
 # Pass build args only to the build command so they are not persisted as image ENV vars
 RUN VITE_GOOGLE_MAPS_API_KEY="${VITE_GOOGLE_MAPS_API_KEY}" \
     VITE_GOOGLE_MAPS_MAP_ID="${VITE_GOOGLE_MAPS_MAP_ID}" \
+    VITE_GA_MEASUREMENT_ID="${VITE_GA_MEASUREMENT_ID}" \
     npm run build
 
 # Bundle server.ts into standalone ESM module so tsx, esbuild, and raw TS sources
