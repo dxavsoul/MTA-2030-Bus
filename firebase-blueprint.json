@@ -14,19 +14,25 @@
     },
     "user_profile": {
       "title": "UserProfile",
-      "description": "User profile and moderation state",
+      "description": "User profile, commuter preferences, and moderation state",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128 },
         "email": { "type": "string", "maxLength": 256 },
         "displayName": { "type": "string", "maxLength": 128 },
-        "photoURL": { "type": "string", "maxLength": 512 },
+        "photoURL": { "type": "string", "maxLength": 45000 },
+        "avatarPresetId": { "type": "string", "maxLength": 48 },
+        "homeBorough": { "type": "string", "enum": ["ALL", "Queens", "Brooklyn", "Manhattan"] },
+        "homeDepotId": { "type": "string", "maxLength": 64 },
+        "favoriteRouteIds": { "type": "array", "description": "Up to 12 pinned favorite MTA route IDs" },
+        "defaultAlertMinutes": { "type": "number", "description": "Default arrival alert lead time in minutes (1-60)" },
+        "alertSoundEnabled": { "type": "boolean", "description": "Whether arrival chimes play on alert triggers" },
         "role": { "type": "string", "enum": ["admin", "user"] },
         "isBlocked": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "role", "isBlocked"]
+      "required": ["uid", "email", "displayName", "role", "isBlocked", "createdAt"]
     },
     "adwords_campaign": {
       "title": "AdWordsCampaign",
@@ -72,31 +78,32 @@
         "routeId": { "type": "string", "maxLength": 64 },
         "stopId": { "type": "string", "maxLength": 64 },
         "alertMinutesThreshold": { "type": "number" },
+        "channels": { "type": "array", "description": "Active notification delivery channels" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["id", "userId", "routeId", "alertMinutesThreshold"]
+      "required": ["id", "userId", "routeId", "alertMinutesThreshold", "createdAt"]
     }
   },
   "firestore": {
     "/depot_routes/{routeId}": {
       "schema": "depot_route",
-      "description": "Depot route assignment overrides managed by transit dispatchers"
+      "description": "Depot route assignment overrides managed by authorized administrators"
     },
     "/users/{userId}": {
       "schema": "user_profile",
-      "description": "User profile with moderation status and roles"
+      "description": "User profile with avatar, commuter preferences, moderation status, and roles"
     },
     "/adwords_campaigns/{campaignId}": {
       "schema": "adwords_campaign",
-      "description": "AdWords sponsored campaigns displayed as glowing pins and banners"
+      "description": "AdWords sponsored campaigns displayed as pins and banners"
     },
     "/transit_alerts/{alertId}": {
       "schema": "transit_alert",
-      "description": "Transit alerts floating over the map viewport"
+      "description": "Transit service bulletins displayed over the map viewport"
     },
     "/subscriptions/{subId}": {
       "schema": "route_subscription",
-      "description": "Commuter route notification alerts"
+      "description": "Commuter route arrival notification alerts"
     }
   }
 }

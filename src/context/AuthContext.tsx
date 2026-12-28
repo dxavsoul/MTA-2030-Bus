@@ -17,16 +17,16 @@ import {
 } from 'lucide-react';
 import {
   auth,
-  BOOTSTRAP_ADMIN_EMAIL,
+  isAuthorizedAdminEmail,
   isUserAdmin,
   loginWithGoogle,
   loginWithEmail,
   registerWithEmail,
   logOut,
   syncUserProfile,
-  seedInitialAdminDataIfNeeded,
+  updateUserProfileSettings,
 } from '../services/firebaseClient';
-import { UserProfile } from '../types/admin';
+import { HomeBoroughPreference, UserProfile, UserProfileSettingsUpdate } from '../types/admin';
 
 export type AuthModalMode = 'login' | 'register';
 
@@ -34,6 +34,13 @@ interface LocalRegisteredAccount {
   uid: string;
   email: string;
   displayName: string;
+  photoURL?: string;
+  avatarPresetId?: string;
+  homeBorough?: HomeBoroughPreference;
+  homeDepotId?: string;
+  favoriteRouteIds?: string[];
+  defaultAlertMinutes?: number;
+  alertSoundEnabled?: boolean;
   passwordHash: string;
   createdAt: string;
 }
@@ -62,16 +69,26 @@ function buildSyntheticFirebaseUser(acct: {
   uid: string;
   email: string;
   displayName: string;
+  photoURL?: string;
 }): FirebaseUser {
   return {
     uid: acct.uid,
     email: acct.email,
     displayName: acct.displayName,
-    photoURL: null,
+    photoURL: acct.photoURL || null,
     emailVerified: true,
     isAnonymous: false,
     metadata: {},
-    providerData: [{ providerId: 'password', uid: acct.email, displayName: acct.displayName, email: acct.email, phoneNumber: null, photoURL: null }],
+    providerData: [
+      {
+        providerId: 'password',
+        uid: acct.email,
+        displayName: acct.displayName,
+        email: acct.email,
+        phoneNumber: null,
+        photoURL: acct.photoURL || null,
+      },
+    ],
     refreshToken: '',
     tenantId: null,
     delete: async () => {},
@@ -82,6 +99,26 @@ function buildSyntheticFirebaseUser(acct: {
     phoneNumber: null,
     providerId: 'firebase',
   } as unknown as FirebaseUser;
+}
+
+function buildLocalUserProfile(acct: Partial<LocalRegisteredAccount> & { uid: string; email: string; displayName: string }): UserProfile {
+  return {
+    uid: acct.uid,
+    email: acct.email,
+    displayName: acct.displayName,
+    photoURL: acct.photoURL || '',
+    avatarPresetId: acct.avatarPresetId || '',
+    homeBorough: acct.homeBorough || 'ALL',
+    homeDepotId: acct.homeDepotId || '',
+    favoriteRouteIds: Array.isArray(acct.favoriteRouteIds) ? acct.favoriteRouteIds.slice(0, 12) : [],
+    defaultAlertMinutes:
+      typeof acct.defaultAlertMinutes === 'number' ? acct.defaultAlertMinutes : 5,
+    alertSoundEnabled:
+      typeof acct.alertSoundEnabled === 'boolean' ? acct.alertSoundEnabled : true,
+    role: isAuthorizedAdminEmail(acct.email) ? 'admin' : 'user',
+    isBlocked: false,
+    createdAt: acct.createdAt || new Date().toISOString(),
+  };
 }
 
 function formatFirebaseAuthError(err: unknown): string {
@@ -113,6 +150,7 @@ interface AuthContextType {
   signIn: (mode?: AuthModalMode) => void;
   openAuthModal: (mode: AuthModalMode) => void;
   signOut: () => void;
+  updateProfileSettings: (updates: UserProfileSettingsUpdate) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType>({
@@ -124,6 +162,7 @@ const AuthContext = createContext<AuthContextType>({
   signIn: () => {},
   openAuthModal: () => {},
   signOut: () => {},
+  updateProfileSettings: async () => {},
 });
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -148,8 +187,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isSigningOut, setIsSigningOut] = useState<boolean>(false);
 
   useEffect(() => {
-    seedInitialAdminDataIfNeeded();
-
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
         setCurrentUser(user);
@@ -162,7 +199,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             email: user.email || '',
             displayName: user.displayName || user.email?.split('@')[0] || 'Commuter',
             photoURL: user.photoURL || '',
-            role: user.email === BOOTSTRAP_ADMIN_EMAIL ? 'admin' : 'user',
+            avatarPresetId: '',
+            homeBorough: 'ALL',
+            homeDepotId: '',
+            favoriteRouteIds: [],
+            defaultAlertMinutes: 5,
+            alertSoundEnabled: true,
+            role: isAuthorizedAdminEmail(user.email) ? 'admin' : 'user',
             isBlocked: false,
             createdAt: new Date().toISOString(),
           });
@@ -175,23 +218,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const savedSessionRaw = localStorage.getItem(LOCAL_ACTIVE_SESSION_KEY);
         if (savedSessionRaw) {
-          const savedSession = JSON.parse(savedSessionRaw) as {
-            uid: string;
-            email: string;
-            displayName: string;
-            createdAt?: string;
-          };
+          const savedSession = JSON.parse(savedSessionRaw) as LocalRegisteredAccount;
           const syntheticUser = buildSyntheticFirebaseUser(savedSession);
           setCurrentUser(syntheticUser);
-          setUserProfile({
-            uid: savedSession.uid,
-            email: savedSession.email,
-            displayName: savedSession.displayName,
-            photoURL: '',
-            role: savedSession.email === BOOTSTRAP_ADMIN_EMAIL ? 'admin' : 'user',
-            isBlocked: false,
-            createdAt: savedSession.createdAt || new Date().toISOString(),
-          });
+          setUserProfile(buildLocalUserProfile(savedSession));
           setLoading(false);
           return;
         }
@@ -306,15 +336,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             localStorage.setItem(LOCAL_ACTIVE_SESSION_KEY, JSON.stringify(newAcct));
             const syntheticUser = buildSyntheticFirebaseUser(newAcct);
             setCurrentUser(syntheticUser);
-            setUserProfile({
-              uid: newAcct.uid,
-              email: newAcct.email,
-              displayName: newAcct.displayName,
-              photoURL: '',
-              role: newAcct.email === BOOTSTRAP_ADMIN_EMAIL ? 'admin' : 'user',
-              isBlocked: false,
-              createdAt: newAcct.createdAt,
-            });
+            setUserProfile(buildLocalUserProfile(newAcct));
             setIsAuthModalOpen(false);
             return;
           }
@@ -339,15 +361,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             localStorage.setItem(LOCAL_ACTIVE_SESSION_KEY, JSON.stringify(matched));
             const syntheticUser = buildSyntheticFirebaseUser(matched);
             setCurrentUser(syntheticUser);
-            setUserProfile({
-              uid: matched.uid,
-              email: matched.email,
-              displayName: matched.displayName,
-              photoURL: '',
-              role: matched.email === BOOTSTRAP_ADMIN_EMAIL ? 'admin' : 'user',
-              isBlocked: false,
-              createdAt: matched.createdAt,
-            });
+            setUserProfile(buildLocalUserProfile(matched));
             setIsAuthModalOpen(false);
             return;
           }
@@ -358,6 +372,76 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setAuthError(formatFirebaseAuthError(err));
     } finally {
       setIsSubmittingAuth(false);
+    }
+  };
+
+  const handleUpdateProfileSettings = async (updates: UserProfileSettingsUpdate) => {
+    if (!currentUser) return;
+
+    const isFirebaseSession = Boolean(auth.currentUser && auth.currentUser.uid === currentUser.uid);
+
+    if (isFirebaseSession) {
+      const sanitized = await updateUserProfileSettings(currentUser.uid, updates);
+      setUserProfile((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...sanitized,
+              role: isAuthorizedAdminEmail(prev.email) ? 'admin' : 'user',
+            }
+          : null
+      );
+      return;
+    }
+
+    // Local commuter fallback session update
+    const updatedTimestamp = new Date().toISOString();
+    const nextProfile: UserProfile = {
+      ...(userProfile ||
+        buildLocalUserProfile({
+          uid: currentUser.uid,
+          email: currentUser.email || '',
+          displayName: currentUser.displayName || 'Commuter',
+        })),
+      ...updates,
+      updatedAt: updatedTimestamp,
+      role: isAuthorizedAdminEmail(currentUser.email) ? 'admin' : 'user',
+    };
+
+    setUserProfile(nextProfile);
+    setCurrentUser(
+      buildSyntheticFirebaseUser({
+        uid: nextProfile.uid,
+        email: nextProfile.email,
+        displayName: nextProfile.displayName,
+        photoURL: nextProfile.photoURL,
+      })
+    );
+
+    try {
+      const accounts = getLocalAccounts();
+      const updatedAccounts = accounts.map((acct) =>
+        acct.uid === nextProfile.uid
+          ? {
+              ...acct,
+              displayName: nextProfile.displayName,
+              photoURL: nextProfile.photoURL,
+              avatarPresetId: nextProfile.avatarPresetId,
+              homeBorough: nextProfile.homeBorough,
+              homeDepotId: nextProfile.homeDepotId,
+              favoriteRouteIds: nextProfile.favoriteRouteIds,
+              defaultAlertMinutes: nextProfile.defaultAlertMinutes,
+              alertSoundEnabled: nextProfile.alertSoundEnabled,
+            }
+          : acct
+      );
+      saveLocalAccounts(updatedAccounts);
+      const matched = updatedAccounts.find((a) => a.uid === nextProfile.uid);
+      if (matched) {
+        localStorage.setItem(LOCAL_ACTIVE_SESSION_KEY, JSON.stringify(matched));
+      }
+    } catch {
+      // Ignore storage quota issues
     }
   };
 
@@ -399,6 +483,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         signIn: handleOpenSignIn,
         openAuthModal,
         signOut: handleRequestSignOut,
+        updateProfileSettings: handleUpdateProfileSettings,
       }}
     >
       {children}

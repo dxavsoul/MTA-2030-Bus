@@ -1,6 +1,29 @@
 import React, { useState } from 'react';
-import { AlertTriangle, Info, Bell, X, ExternalLink, Megaphone } from 'lucide-react';
+import { AlertTriangle, Info, X, Megaphone } from 'lucide-react';
 import { TransitAlert } from '../../types/admin';
+
+const DISMISSED_ALERTS_STORAGE_KEY = 'mta_dismissed_transit_alerts_v1';
+
+function loadDismissedAlertIds(): Set<string> {
+  try {
+    const raw = localStorage.getItem(DISMISSED_ALERTS_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? new Set(parsed.filter((id): id is string => typeof id === 'string'))
+      : new Set();
+  } catch {
+    return new Set();
+  }
+}
+
+function saveDismissedAlertIds(ids: Set<string>) {
+  try {
+    localStorage.setItem(DISMISSED_ALERTS_STORAGE_KEY, JSON.stringify(Array.from(ids).slice(-50)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 interface TransitAlertBannerOverlayProps {
   alerts: TransitAlert[];
@@ -15,7 +38,7 @@ export const TransitAlertBannerOverlay: React.FC<TransitAlertBannerOverlayProps>
   selectedRouteId,
   onDismissAlert,
 }) => {
-  const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => loadDismissedAlertIds());
 
   // Filter alerts relevant to current route/depot or system-wide (ALL)
   const relevantAlerts = alerts.filter((alert) => {
@@ -33,6 +56,16 @@ export const TransitAlertBannerOverlay: React.FC<TransitAlertBannerOverlayProps>
   const extraCount = relevantAlerts.length - 1;
   const isUrgent = primaryAlert.severity === 'urgent';
   const isWarning = primaryAlert.severity === 'warning';
+
+  const handleDismiss = (alertId: string) => {
+    setDismissedIds((prev) => {
+      const next = new Set(prev);
+      next.add(alertId);
+      saveDismissedAlertIds(next);
+      return next;
+    });
+    onDismissAlert?.(alertId);
+  };
 
   return (
     <div className="absolute top-16 right-3 sm:right-4 z-20 w-[calc(100vw-1.5rem)] max-w-sm pointer-events-auto">
@@ -72,10 +105,7 @@ export const TransitAlertBannerOverlay: React.FC<TransitAlertBannerOverlayProps>
 
         <button
           type="button"
-          onClick={() => {
-            setDismissedIds((prev) => new Set([...prev, primaryAlert.id]));
-            onDismissAlert?.(primaryAlert.id);
-          }}
+          onClick={() => handleDismiss(primaryAlert.id)}
           className="p-1 text-slate-400 hover:text-slate-100 transition-colors rounded hover:bg-white/10 shrink-0 cursor-pointer"
           title="Dismiss alert"
           aria-label="Dismiss alert"

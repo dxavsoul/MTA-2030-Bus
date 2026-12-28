@@ -63,10 +63,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [campaigns, setCampaigns] = useState<AdWordsCampaign[]>([]);
   const [alerts, setAlerts] = useState<TransitAlert[]>([]);
 
-  // Subscriptions
+  // Subscriptions (users list is strictly gated to authorized administrators)
   useEffect(() => {
     const unsubOverrides = subscribeDepotRouteOverrides(setDepotOverrides);
-    const unsubUsers = subscribeUsersList(setUsersList);
+    const unsubUsers = isAdmin ? subscribeUsersList(setUsersList) : () => {};
     const unsubCampaigns = subscribeAdWordsCampaigns(setCampaigns);
     const unsubAlerts = subscribeTransitAlerts(setAlerts);
 
@@ -76,7 +76,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       unsubCampaigns();
       unsubAlerts();
     };
-  }, []);
+  }, [isAdmin]);
 
   // Form states for creating items
   // 1. Depot re-assignment
@@ -728,14 +728,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         <label className="block text-xs font-medium text-slate-400 mb-1">
                           Role
                         </label>
-                        <select
-                          value={newUserRole}
-                          onChange={(e) => setNewUserRole(e.target.value as 'user' | 'admin')}
-                          className="w-full px-3 py-2 text-xs bg-[#0B0F17] border border-slate-800 rounded-lg text-slate-200"
-                        >
-                          <option value="user">Normal Commuter (Receives Alerts)</option>
-                          <option value="admin">Administrator</option>
-                        </select>
+                        <div className="w-full px-3 py-2 text-xs bg-[#0B0F17] border border-slate-800 rounded-lg text-slate-300">
+                          Normal Commuter (Receives Alerts &amp; Profile Settings)
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-1">
+                          Administrator access is locked to mxsarmiento@gmail.com and
+                          mxsarmiento@live.com.
+                        </p>
                       </div>
 
                       <div className="flex justify-end gap-2 pt-2">

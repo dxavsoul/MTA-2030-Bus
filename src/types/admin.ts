@@ -5,15 +5,34 @@ export interface DepotRouteOverride {
   updatedAt?: string;
 }
 
+export type HomeBoroughPreference = 'ALL' | 'Queens' | 'Brooklyn' | 'Manhattan';
+
 export interface UserProfile {
   uid: string;
   email: string;
   displayName: string;
   photoURL?: string;
+  avatarPresetId?: string;
+  homeBorough?: HomeBoroughPreference;
+  homeDepotId?: string;
+  favoriteRouteIds?: string[];
+  defaultAlertMinutes?: number;
+  alertSoundEnabled?: boolean;
   role: 'admin' | 'user';
   isBlocked: boolean;
   createdAt: string;
   updatedAt?: string;
+}
+
+export interface UserProfileSettingsUpdate {
+  displayName?: string;
+  photoURL?: string;
+  avatarPresetId?: string;
+  homeBorough?: HomeBoroughPreference;
+  homeDepotId?: string;
+  favoriteRouteIds?: string[];
+  defaultAlertMinutes?: number;
+  alertSoundEnabled?: boolean;
 }
 
 export interface AdWordsCampaign {

@@ -68,6 +68,8 @@ import { RouteSpeedAnalyticsPanel } from './components/panels/RouteSpeedAnalytic
 import { AdminDashboardView } from './components/admin/AdminDashboardView';
 import { CommuterAlertsModal } from './components/panels/CommuterAlertsModal';
 import { TransitAlertBannerOverlay } from './components/panels/TransitAlertBannerOverlay';
+import { UserAccountMenu } from './components/panels/UserAccountMenu';
+import { UserProfileModal } from './components/panels/UserProfileModal';
 import { useAuth } from './context/AuthContext';
 import {
   subscribeDepotRouteOverrides,
@@ -95,7 +97,7 @@ import {
 } from './services/busAlertService';
 
 export default function App() {
-  const { currentUser, isAdmin, signIn, signOut } = useAuth();
+  const { currentUser, userProfile, isAdmin, signIn, signOut } = useAuth();
 
   // App Mode: 'SIMPLE' (regular commuters, default) vs 'PRO' (transit operations & analytics)
   const [appMode, setAppMode] = useState<'SIMPLE' | 'PRO'>(() => {
@@ -118,6 +120,14 @@ export default function App() {
 
   const [activeView, setActiveView] = useState<'LIVE_MAP' | 'ADMIN_DASHBOARD'>('LIVE_MAP');
   const [isCommuterAlertsOpen, setIsCommuterAlertsOpen] = useState<boolean>(false);
+  const [isUserProfileOpen, setIsUserProfileOpen] = useState<boolean>(false);
+
+  // Immediately exit Administration view if user signs out or is not an authorized admin
+  useEffect(() => {
+    if (activeView === 'ADMIN_DASHBOARD' && !isAdmin) {
+      setActiveView('LIVE_MAP');
+    }
+  }, [activeView, isAdmin]);
 
   // Firestore & Local Notification States
   const [depotOverrides, setDepotOverrides] = useState<Record<string, string>>({});
@@ -842,7 +852,9 @@ export default function App() {
             const title = `MTA Bus 2030: ${routeShortName} Bus #${closest.vehicleNumber} Approaching`;
             const body = `Bus #${closest.vehicleNumber} is ${etaLabel} from ${closest.stopName}.`;
 
-            playTransitAlertChime();
+            if (userProfile?.alertSoundEnabled !== false) {
+              playTransitAlertChime();
+            }
             sendBrowserNotification(title, {
               body,
               tag: `mta-sub-${sub.id}`,
@@ -894,7 +906,9 @@ export default function App() {
             const title = `MTA Bus 2030: ${alert.routeShortName} Bus #${alert.vehicleNumber} Arriving`;
             const body = `Bus #${alert.vehicleNumber} is ${etaLabel} from ${alert.stopName}.`;
 
-            playTransitAlertChime();
+            if (userProfile?.alertSoundEnabled !== false) {
+              playTransitAlertChime();
+            }
             sendBrowserNotification(title, {
               body,
               tag: `mta-bus-alert-${alert.id}`,
@@ -1420,21 +1434,34 @@ export default function App() {
           </button>
 
           {currentUser ? (
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs text-slate-300 hidden xl:inline font-mono max-w-[120px] truncate">
-                {currentUser.displayName || currentUser.email?.split('@')[0]}
-              </span>
-              <button
-                type="button"
-                onClick={() => signOut()}
-                title="Sign out of your account"
-                aria-label="Sign out"
-                className="flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:text-rose-300 bg-slate-900 hover:bg-rose-950/40 border border-slate-800 hover:border-rose-500/40 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Sign Out</span>
-              </button>
-            </div>
+            <UserAccountMenu
+              currentUser={currentUser}
+              userProfile={userProfile}
+              isAdmin={isAdmin}
+              personalAlertsCount={personalAlertsCount}
+              routes={routes}
+              depots={depots}
+              activeView={activeView}
+              onOpenProfile={() => setIsUserProfileOpen(true)}
+              onOpenAlerts={() => setIsCommuterAlertsOpen(true)}
+              onSelectRoute={(routeId) => {
+                setActiveView('LIVE_MAP');
+                handleSelectRoute(routeId);
+              }}
+              onSelectHomeDepot={(depotId) => {
+                setActiveView('LIVE_MAP');
+                handleSelectDepot(depotId);
+              }}
+              onToggleAdminView={() => {
+                if (!isAdmin) return;
+                setActiveView((prev) => (prev === 'ADMIN_DASHBOARD' ? 'LIVE_MAP' : 'ADMIN_DASHBOARD'));
+              }}
+              onSignOut={() => signOut()}
+              onMenuOpen={() => {
+                setIsMoreMenuOpen(false);
+                setIsAutoSyncMenuOpen(false);
+              }}
+            />
           ) : (
             <div className="flex items-center gap-1 sm:gap-1.5">
               <button
@@ -1530,19 +1557,23 @@ export default function App() {
                       </div>
                     </div>
                   )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveView(activeView === 'ADMIN_DASHBOARD' ? 'LIVE_MAP' : 'ADMIN_DASHBOARD');
-                      setIsMoreMenuOpen(false);
-                    }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80 hover:text-white transition-colors cursor-pointer text-left"
-                  >
-                    <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                    <span>
-                      {activeView === 'ADMIN_DASHBOARD' ? 'Return to Live Map' : 'Administration'}
-                    </span>
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveView(
+                          activeView === 'ADMIN_DASHBOARD' ? 'LIVE_MAP' : 'ADMIN_DASHBOARD'
+                        );
+                        setIsMoreMenuOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-slate-200 hover:bg-slate-800/80 hover:text-white transition-colors cursor-pointer text-left"
+                    >
+                      <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      <span>
+                        {activeView === 'ADMIN_DASHBOARD' ? 'Return to Live Map' : 'Administration'}
+                      </span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1562,8 +1593,8 @@ export default function App() {
         </div>
       </header>
 
-      {/* Main Workspace: Admin Dashboard vs 100% Full-Screen Map with Collapsible Drawers */}
-      {isProMode && activeView === 'ADMIN_DASHBOARD' ? (
+      {/* Main Workspace: Admin Dashboard (strictly authorized admins only) vs Full-Screen Map */}
+      {isAdmin && activeView === 'ADMIN_DASHBOARD' ? (
         <div className="flex-1 min-h-0 relative overflow-hidden">
           <AdminDashboardView
             depots={depots}
@@ -2597,7 +2628,19 @@ export default function App() {
         availableRoutes={routes}
         activities={activities}
         defaultRouteId={selectedRouteId}
+        userLocation={gps.userLocation}
         onTriggerTestToast={(toast) => setArrivalToast(toast)}
+      />
+
+      <UserProfileModal
+        isOpen={isUserProfileOpen}
+        onClose={() => setIsUserProfileOpen(false)}
+        routes={routes}
+        depots={depots}
+        onFocusHomeDepot={(depotId) => {
+          setActiveView('LIVE_MAP');
+          handleSelectDepot(depotId);
+        }}
       />
 
       <SiriBlueprintModal
