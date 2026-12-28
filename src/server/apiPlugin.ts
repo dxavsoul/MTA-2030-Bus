@@ -1,5 +1,6 @@
 import type { Plugin } from 'vite';
 import {
+  buildMonitoredVehicleJourneyTraceFromActivity,
   generateMonitoredVehicleJourneyTrace,
   generateObaScheduleForRoute,
   generateSiriVehicleMonitoringPayload,
@@ -241,16 +242,107 @@ export function mtaApiPlugin(): Plugin {
 
         if (pathname === '/api/siri/monitored-vehicle-journey') {
           const vehicleRef = url.searchParams.get('VehicleRef') || url.searchParams.get('vehicleRef');
+          const lineRef =
+            url.searchParams.get('LineRef') || url.searchParams.get('lineRef') || undefined;
+          const forceCache = url.searchParams.get('mode') === 'cache';
           if (!vehicleRef) {
             res.statusCode = 400;
             res.end(JSON.stringify({ error: 'Missing required query parameter: VehicleRef' }));
             return;
           }
 
+          const mtaKey = getMtaApiKey();
+          if (mtaKey && !forceCache) {
+            try {
+              const params = new URLSearchParams({
+                key: mtaKey,
+                version: '2',
+                VehicleMonitoringDetailLevel: 'calls',
+                VehicleRef: vehicleRef,
+              });
+              if (lineRef && lineRef !== 'ALL') {
+                params.set('LineRef', lineRef);
+              }
+
+              const upstreamRes = await fetch(
+                `${MTA_SIRI_VEHICLE_MONITORING_URL}?${params.toString()}`,
+                {
+                  headers: { Accept: 'application/json' },
+                  signal: AbortSignal.timeout(4500),
+                }
+              );
+
+              if (upstreamRes.ok) {
+                const liveData = await upstreamRes.json();
+                const delivery = liveData?.Siri?.ServiceDelivery?.VehicleMonitoringDelivery?.[0];
+                const liveActivities = delivery?.VehicleActivity;
+                if (Array.isArray(liveActivities) && liveActivities.length > 0) {
+                  const toStr = (v: unknown, fallback = ''): string => {
+                    if (typeof v === 'string') return v;
+                    if (Array.isArray(v)) return typeof v[0] === 'string' ? v[0] : fallback;
+                    return v !== null && v !== undefined ? String(v) : fallback;
+                  };
+                  const act = liveActivities[0];
+                  const mvj = act?.MonitoredVehicleJourney ?? {};
+                  const mc = mvj.MonitoredCall ?? {};
+                  const ocList = Array.isArray(mvj.OnwardCalls?.OnwardCall)
+                    ? mvj.OnwardCalls.OnwardCall
+                    : [];
+                  const rawSiriBearing = Number(mvj.Bearing);
+                  const compassBearing = Number.isFinite(rawSiriBearing)
+                    ? ((90 - rawSiriBearing) % 360 + 360) % 360
+                    : 0;
+                  const normalizedActivity = {
+                    ...act,
+                    RecordedAtTime: toStr(act?.RecordedAtTime, new Date().toISOString()),
+                    MonitoredVehicleJourney: {
+                      ...mvj,
+                      Bearing: compassBearing,
+                      LineRef: toStr(mvj.LineRef),
+                      DirectionRef: String(mvj.DirectionRef) === '1' ? '1' : '0',
+                      PublishedLineName: toStr(
+                        mvj.PublishedLineName,
+                        toStr(mvj.LineRef).replace(/^MTA\s+(?:NYCT|BC)_/i, '')
+                      ),
+                      DestinationName: toStr(mvj.DestinationName, 'In Service'),
+                      OriginName: toStr(mvj.OriginName, 'Origin Terminal'),
+                      VehicleRef: toStr(mvj.VehicleRef, vehicleRef),
+                      MonitoredCall: {
+                        ...mc,
+                        StopPointRef: toStr(mc.StopPointRef),
+                        StopPointName: toStr(mc.StopPointName, 'Approaching Stop'),
+                      },
+                      OnwardCalls: {
+                        OnwardCall: ocList.map((c: any) => ({
+                          ...c,
+                          StopPointRef: toStr(c?.StopPointRef),
+                          StopPointName: toStr(c?.StopPointName, 'Upcoming Stop'),
+                        })),
+                      },
+                    },
+                  };
+                  res.end(
+                    JSON.stringify(buildMonitoredVehicleJourneyTraceFromActivity(normalizedActivity))
+                  );
+                  return;
+                }
+              }
+            } catch (_err) {
+              // Fall back gracefully to simulated cache
+            }
+          }
+
           const trace = generateMonitoredVehicleJourneyTrace(vehicleRef);
-          if (!trace) {
+          if (
+            !trace ||
+            (lineRef &&
+              lineRef !== 'ALL' &&
+              trace.LineRef.toUpperCase() !== lineRef.trim().toUpperCase())
+          ) {
             res.statusCode = 404;
-            res.end(JSON.stringify({ error: `MonitoredVehicleJourney not found for VehicleRef: ${vehicleRef}` }));
+            res.end(
+              JSON.stringify({ error: `MonitoredVehicleJourney not found for VehicleRef: ${vehicleRef}` })
+            );
             return;
           }
 

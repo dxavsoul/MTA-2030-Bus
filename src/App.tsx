@@ -46,6 +46,7 @@ import {
   fetchObaStopsForRoute,
 } from './services/oneBusAwayApi';
 import {
+  buildMonitoredVehicleJourneyTraceFromActivity,
   MTA_DEPOTS,
   ROUTE_CATALOG,
   generateMonitoredVehicleJourneyTrace,
@@ -496,11 +497,6 @@ export default function App() {
     return activities;
   }, [activities, gps.filterMapToNearby, gps.isGpsActive, gps.nearbyRoutes, selectedRouteId]);
 
-  const fallbackJourneyTrace = useMemo(
-    () => (selectedVehicleRef ? generateMonitoredVehicleJourneyTrace(selectedVehicleRef) : null),
-    [selectedVehicleRef]
-  );
-
   const selectedVehicleActivity = useMemo(
     () =>
       selectedVehicleRef
@@ -508,6 +504,16 @@ export default function App() {
         : null,
     [activities, selectedVehicleRef]
   );
+
+  const selectedVehicleLineRef = selectedVehicleActivity?.MonitoredVehicleJourney.LineRef;
+
+  const fallbackJourneyTrace = useMemo(() => {
+    if (!selectedVehicleRef) return null;
+    if (selectedVehicleActivity) {
+      return buildMonitoredVehicleJourneyTraceFromActivity(selectedVehicleActivity);
+    }
+    return generateMonitoredVehicleJourneyTrace(selectedVehicleRef);
+  }, [selectedVehicleRef, selectedVehicleActivity]);
 
   const isSelectedVehicleRouteAutoSyncActive = useMemo(() => {
     if (!isProMode) return true;
@@ -517,16 +523,30 @@ export default function App() {
   }, [isProMode, isCurrentSelectionAutoSyncActive, selectedVehicleActivity, pausedRoutesSet]);
 
   const { data: rawJourneyTrace, isLoading: isLoadingTrace } = useSWR(
-    selectedVehicleRef ? ['siri-monitored-journey', selectedVehicleRef] : null,
-    () => fetchSiriMonitoredVehicleJourney(selectedVehicleRef!),
+    selectedVehicleRef
+      ? ['siri-monitored-journey', selectedVehicleRef, selectedVehicleLineRef ?? '']
+      : null,
+    () => fetchSiriMonitoredVehicleJourney(selectedVehicleRef!, selectedVehicleLineRef),
     {
       fallbackData: fallbackJourneyTrace ?? undefined,
       refreshInterval: isSelectedVehicleRouteAutoSyncActive ? pollIntervalSec * 1000 : 0,
       revalidateOnFocus: false,
-      keepPreviousData: true,
+      keepPreviousData: false,
     }
   );
-  const journeyTrace = selectedVehicleRef ? rawJourneyTrace ?? null : null;
+
+  // Guarantee the displayed Bus Details always match the clicked live vehicle's actual route
+  const journeyTrace = useMemo(() => {
+    if (!selectedVehicleRef) return null;
+    if (
+      rawJourneyTrace &&
+      (!selectedVehicleLineRef ||
+        rawJourneyTrace.LineRef.toUpperCase() === selectedVehicleLineRef.toUpperCase())
+    ) {
+      return rawJourneyTrace;
+    }
+    return fallbackJourneyTrace;
+  }, [selectedVehicleRef, rawJourneyTrace, selectedVehicleLineRef, fallbackJourneyTrace]);
 
   const effectiveScheduleRouteId = useMemo(() => {
     if (selectedRouteId !== 'ALL') return selectedRouteId;

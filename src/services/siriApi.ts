@@ -64,11 +64,15 @@ export async function fetchSiriVehicleMonitoring(
 }
 
 export async function fetchSiriMonitoredVehicleJourney(
-  vehicleRef: string
+  vehicleRef: string,
+  lineRef?: string
 ): Promise<SiriMonitoredJourneyTraceResponse> {
   const query = new URLSearchParams({
     VehicleRef: vehicleRef,
   });
+  if (lineRef && lineRef !== 'ALL') {
+    query.set('LineRef', lineRef);
+  }
 
   const response = await fetch(`/api/siri/monitored-vehicle-journey?${query.toString()}`, {
     headers: { Accept: 'application/json' },

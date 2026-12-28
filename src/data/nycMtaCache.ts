@@ -220,8 +220,8 @@ export const MTA_DEPOTS: MtaDepot[] = [
     location: { lat: 40.7185, lng: -73.9212 },
     cameraZoom: 13.6,
     fleetCapacity: 275,
-    activeVehiclesCount: 33,
-    scheduledVehiclesCount: 33,
+    activeVehiclesCount: 37,
+    scheduledVehiclesCount: 37,
     onTimePerformancePct: 85.8,
     assignedRouteIds: [
       'MTA NYCT_B32',
@@ -232,6 +232,7 @@ export const MTA_DEPOTS: MtaDepot[] = [
       'MTA NYCT_B39',
       'MTA NYCT_B43',
       'MTA NYCT_B47',
+      'MTA NYCT_B48',
       'MTA NYCT_Q59',
       'MTA NYCT_Q39',
       'MTA NYCT_Q29',
@@ -1440,8 +1441,8 @@ export const ROUTE_CATALOG: RouteCatalogDefinition[] = [
     route: {
       id: 'MTA NYCT_B43',
       shortName: 'B43',
-      longName: 'Greenpoint Box St - Prospect Lefferts Gardens Lincoln Rd',
-      description: 'Via Manhattan Ave / Graham Ave / Tompkins Ave / Kingston Ave / Empire Blvd',
+      longName: 'Greenpoint Box St - Lefferts Gardens Prospect Park',
+      description: 'Lincoln Rd & Flatbush Ave (Prospect Park) → Empire Blvd → Brooklyn Ave / Throop Ave (NB) & Tompkins Ave / Kingston Ave (SB) → Graham Ave → Manhattan Ave → Box St (Greenpoint)',
       type: 3,
       url: 'https://new.mta.info/schedules/bus',
       color: '3B82F6',
@@ -1453,38 +1454,41 @@ export const ROUTE_CATALOG: RouteCatalogDefinition[] = [
     },
     headwayMinutes: 9,
     runTimeMinutes: 50,
-    shapePoints: [
-      { lat: 40.7362, lng: -73.9545 },
-      { lat: 40.7303, lng: -73.9542 },
-      { lat: 40.7245, lng: -73.9525 },
-      { lat: 40.7145, lng: -73.9442 },
-      { lat: 40.7075, lng: -73.9442 },
-      { lat: 40.7008, lng: -73.9422 },
-      { lat: 40.6928, lng: -73.9445 },
-      { lat: 40.6805, lng: -73.9462 },
-      { lat: 40.6695, lng: -73.9428 },
-      { lat: 40.6632, lng: -73.9435 },
-      { lat: 40.6615, lng: -73.9618 },
-    ],
-    stops: [
-      { id: 'MTA_304301', lat: 40.7362, lon: -73.9545, direction: 'S', name: 'BOX ST / MANHATTAN AV (GREENPOINT TERMINAL)', code: '304301', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-      { id: 'MTA_304302', lat: 40.7303, lon: -73.9542, direction: 'S', name: 'MANHATTAN AV / GREENPOINT AV (G SUBWAY)', code: '304302', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-      { id: 'MTA_304303', lat: 40.7245, lon: -73.9525, direction: 'S', name: 'MANHATTAN AV / NASSAU AV (NASSAU AV G SUBWAY)', code: '304303', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-      { id: 'MTA_304304', lat: 40.7195, lon: -73.9450, direction: 'S', name: 'GRAHAM AV / MEEKER AV', code: '304304', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-      { id: 'MTA_304305', lat: 40.7145, lon: -73.9442, direction: 'S', name: 'GRAHAM AV / METROPOLITAN AV (GRAHAM AV L SUBWAY)', code: '304305', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-      { id: 'MTA_304306', lat: 40.7075, lon: -73.9442, direction: 'S', name: 'GRAHAM AV / MONTROSE AV (MONTROSE AV L SUBWAY)', code: '304306', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-      { id: 'MTA_304307', lat: 40.7008, lon: -73.9422, direction: 'S', name: 'BROADWAY / FLUSHING AV (J/M SUBWAY / WOODHULL)', code: '304307', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-      { id: 'MTA_304308', lat: 40.6928, lon: -73.9445, direction: 'S', name: 'TOMPKINS AV / DEKALB AV', code: '304308', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-      { id: 'MTA_304309', lat: 40.6805, lon: -73.9462, direction: 'S', name: 'TOMPKINS AV / FULTON ST (KINGSTON-THROOP C)', code: '304309', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-      { id: 'MTA_304310', lat: 40.6695, lon: -73.9428, direction: 'S', name: 'KINGSTON AV / EASTERN PKWY (KINGSTON AV 3 SUBWAY)', code: '304310', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-      { id: 'MTA_304311', lat: 40.6628, lon: -73.9495, direction: 'S', name: 'EMPIRE BLVD / NOSTRAND AV (STERLING ST 2/5)', code: '304311', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-      { id: 'MTA_304313', lat: 40.6615, lon: -73.9618, direction: 'S', name: 'LINCOLN RD / OCEAN AV (PROSPECT PARK B/Q/S)', code: '304313', locationType: 0, wheelchairBoarding: 'ACCESSIBLE', routeIds: ['MTA NYCT_B43'] },
-    ],
+    shapePoints: GTFS_PRECISION_ROUTES['MTA NYCT_B43'].shapePoints['0'],
+    stops: GTFS_PRECISION_ROUTES['MTA NYCT_B43'].stops['0'],
+    directionalStops: GTFS_PRECISION_ROUTES['MTA NYCT_B43'].stops,
     fleetSeeds: [
       { vehicleNumber: '7352', direction: '1', initialOffset: 0.17, coachType: 'Standard 40ft Hybrid', baseSpeedMph: 12.5, adherenceSeconds: -25, passengerLoad: 52, capacity: 75, blockSuffix: 'B43-01' },
       { vehicleNumber: '7359', direction: '0', initialOffset: 0.41, coachType: 'Standard 40ft Hybrid', baseSpeedMph: 13.1, adherenceSeconds: 0, passengerLoad: 44, capacity: 75, blockSuffix: 'B43-03' },
       { vehicleNumber: '7365', direction: '1', initialOffset: 0.67, coachType: 'Standard 40ft Hybrid', baseSpeedMph: 13.0, adherenceSeconds: 5, passengerLoad: 47, capacity: 75, blockSuffix: 'B43-05' },
       { vehicleNumber: '7372', direction: '0', initialOffset: 0.88, coachType: 'Standard 40ft Hybrid', baseSpeedMph: 12.8, adherenceSeconds: -10, passengerLoad: 39, capacity: 75, blockSuffix: 'B43-07' },
+    ],
+  },
+  {
+    route: {
+      id: 'MTA NYCT_B48',
+      shortName: 'B48',
+      longName: 'Lefferts Gardens Prospect Park - Greenpoint Meeker Ave',
+      description: 'Lincoln Rd & Flatbush Ave (Prospect Park) → Classon Ave (NB) / Franklin Ave (SB) → Lorimer St → Nassau Ave → Meeker Ave & Stewart Ave (Greenpoint)',
+      type: 3,
+      url: 'https://new.mta.info/schedules/bus',
+      color: 'F43F5E',
+      textColor: 'FFFFFF',
+      agencyId: 'MTA NYCT',
+      depotId: 'GA',
+      borough: 'Brooklyn',
+      serviceTier: 'LOCAL',
+    },
+    headwayMinutes: 10,
+    runTimeMinutes: 46,
+    shapePoints: GTFS_PRECISION_ROUTES['MTA NYCT_B48'].shapePoints['0'],
+    stops: GTFS_PRECISION_ROUTES['MTA NYCT_B48'].stops['0'],
+    directionalStops: GTFS_PRECISION_ROUTES['MTA NYCT_B48'].stops,
+    fleetSeeds: [
+      { vehicleNumber: '7452', direction: '0', initialOffset: 0.16, coachType: 'Standard 40ft Hybrid', baseSpeedMph: 12.6, adherenceSeconds: -15, passengerLoad: 45, capacity: 75, blockSuffix: 'B48-01' },
+      { vehicleNumber: '7458', direction: '1', initialOffset: 0.42, coachType: 'Standard 40ft Hybrid', baseSpeedMph: 13.0, adherenceSeconds: 0, passengerLoad: 51, capacity: 75, blockSuffix: 'B48-03' },
+      { vehicleNumber: '7464', direction: '0', initialOffset: 0.68, coachType: 'Standard 40ft Hybrid', baseSpeedMph: 12.9, adherenceSeconds: 10, passengerLoad: 38, capacity: 75, blockSuffix: 'B48-05' },
+      { vehicleNumber: '7471', direction: '1', initialOffset: 0.89, coachType: 'Standard 40ft Hybrid', baseSpeedMph: 12.4, adherenceSeconds: -20, passengerLoad: 42, capacity: 75, blockSuffix: 'B48-07' },
     ],
   },
   {
@@ -2312,66 +2316,130 @@ export function generateSiriVehicleMonitoringPayload(options?: {
   };
 }
 
-export function generateMonitoredVehicleJourneyTrace(
-  vehicleRef: string,
+function findProgressAlongPolyline(
+  points: { lat: number; lng: number }[],
+  lat: number,
+  lng: number,
+  reverse: boolean
+): number {
+  if (points.length < 2) return 0.5;
+  const ordered = reverse ? [...points].reverse() : points;
+  let bestIdx = 0;
+  let bestDistSq = Infinity;
+  for (let i = 0; i < ordered.length; i++) {
+    const dLat = ordered[i].lat - lat;
+    const dLng = ordered[i].lng - lng;
+    const distSq = dLat * dLat + dLng * dLng;
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestIdx = i;
+    }
+  }
+  return Math.min(0.98, Math.max(0.02, bestIdx / Math.max(1, ordered.length - 1)));
+}
+
+export function buildMonitoredVehicleJourneyTraceFromActivity(
+  activity: SiriVehicleActivity,
   timestampMs?: number
-): SiriMonitoredJourneyTraceResponse | null {
+): SiriMonitoredJourneyTraceResponse {
   const nowMs = timestampMs ?? Date.now();
-  const vm = generateSiriVehicleMonitoringPayload({ vehicleRef, timestampMs: nowMs });
-  const activity = vm.Siri.ServiceDelivery.VehicleMonitoringDelivery[0]?.VehicleActivity[0];
-  if (!activity) return null;
-
   const mvj = activity.MonitoredVehicleJourney;
-  const routeDef = ROUTE_CATALOG.find((r) => r.route.id === mvj.LineRef);
-  if (!routeDef) return null;
+  const normalizedLineRef = (mvj.LineRef || '').trim().toUpperCase();
+  const normalizedShortName = (mvj.PublishedLineName || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^MTA\s+(?:NYCT|BC)_/i, '');
 
-  const dirKey: '0' | '1' = mvj.DirectionRef === '1' ? '1' : '0';
-  const directionalPath = routeDef.directionalShapePoints?.[dirKey];
+  const routeDef =
+    ROUTE_CATALOG.find(
+      (r) =>
+        r.route.id.toUpperCase() === normalizedLineRef ||
+        r.route.shortName.toUpperCase() === normalizedShortName
+    ) || null;
+
+  const dirKey: '0' | '1' = String(mvj.DirectionRef) === '1' ? '1' : '0';
+  const directionalPath = routeDef?.directionalShapePoints?.[dirKey];
   const reverse = directionalPath ? false : dirKey === '1';
-  const activeShape = directionalPath || routeDef.shapePoints;
-  const currentProgress = mvj.Extensions?.OperationalMeta?.ProgressRatio ?? 0.5;
+  const activeShape = directionalPath || routeDef?.shapePoints || [];
+
   const speedMph = mvj.Extensions?.OperationalMeta?.SpeedMph ?? 14.0;
   const adherenceSec = mvj.Extensions?.OperationalMeta?.ScheduleAdherenceSeconds ?? 0;
   const adherenceStatus = mvj.Extensions?.OperationalMeta?.ScheduleAdherenceStatus ?? 'ON_TIME';
+  const runTimeMinutes = routeDef?.runTimeMinutes ?? 35;
+  const headwayMinutes = routeDef?.headwayMinutes ?? 10;
+
+  const currentProgress =
+    mvj.Extensions?.OperationalMeta?.ProgressRatio ??
+    (activeShape.length >= 2 &&
+    Number.isFinite(mvj.VehicleLocation?.Latitude) &&
+    Number.isFinite(mvj.VehicleLocation?.Longitude)
+      ? findProgressAlongPolyline(
+          activeShape,
+          mvj.VehicleLocation.Latitude,
+          mvj.VehicleLocation.Longitude,
+          reverse
+        )
+      : 0.5);
 
   const historicalPath: SiriMonitoredJourneyTraceResponse['HistoricalPath'] = [];
-  const histSteps = 20;
-  for (let i = 0; i <= histSteps; i++) {
-    const p = (currentProgress * i) / histSteps;
-    const pt = samplePolylineAtProgress(activeShape, p, reverse);
-    const timeAgoMs = Math.round((currentProgress - p) * routeDef.runTimeMinutes * 60000);
-    historicalPath.push({
-      lat: Number(pt.location.lat.toFixed(6)),
-      lng: Number(pt.location.lng.toFixed(6)),
-      timestamp: new Date(nowMs - timeAgoMs).toISOString(),
-      speedMph: Number((speedMph * (0.92 + 0.16 * Math.sin(i * 1.3))).toFixed(1)),
-    });
-  }
-
   const projectedPath: SiriMonitoredJourneyTraceResponse['ProjectedPath'] = [];
-  const projSteps = 20;
-  for (let i = 0; i <= projSteps; i++) {
-    const p = currentProgress + ((1 - currentProgress) * i) / projSteps;
-    const pt = samplePolylineAtProgress(activeShape, p, reverse);
-    const timeAheadMs = Math.round((p - currentProgress) * routeDef.runTimeMinutes * 60000);
+
+  if (activeShape.length >= 2) {
+    const histSteps = 20;
+    for (let i = 0; i <= histSteps; i++) {
+      const p = (currentProgress * i) / histSteps;
+      const pt = samplePolylineAtProgress(activeShape, p, reverse);
+      const timeAgoMs = Math.round((currentProgress - p) * runTimeMinutes * 60000);
+      historicalPath.push({
+        lat: Number(pt.location.lat.toFixed(6)),
+        lng: Number(pt.location.lng.toFixed(6)),
+        timestamp: new Date(nowMs - timeAgoMs).toISOString(),
+        speedMph: Number((speedMph * (0.92 + 0.16 * Math.sin(i * 1.3))).toFixed(1)),
+      });
+    }
+
+    const projSteps = 20;
+    for (let i = 0; i <= projSteps; i++) {
+      const p = currentProgress + ((1 - currentProgress) * i) / projSteps;
+      const pt = samplePolylineAtProgress(activeShape, p, reverse);
+      const timeAheadMs = Math.round((p - currentProgress) * runTimeMinutes * 60000);
+      projectedPath.push({
+        lat: Number(pt.location.lat.toFixed(6)),
+        lng: Number(pt.location.lng.toFixed(6)),
+        estimatedTimestamp: new Date(nowMs + timeAheadMs).toISOString(),
+      });
+    }
+  } else if (
+    Number.isFinite(mvj.VehicleLocation?.Latitude) &&
+    Number.isFinite(mvj.VehicleLocation?.Longitude)
+  ) {
+    historicalPath.push({
+      lat: Number(mvj.VehicleLocation.Latitude.toFixed(6)),
+      lng: Number(mvj.VehicleLocation.Longitude.toFixed(6)),
+      timestamp: new Date(nowMs).toISOString(),
+      speedMph,
+    });
     projectedPath.push({
-      lat: Number(pt.location.lat.toFixed(6)),
-      lng: Number(pt.location.lng.toFixed(6)),
-      estimatedTimestamp: new Date(nowMs + timeAheadMs).toISOString(),
+      lat: Number(mvj.VehicleLocation.Latitude.toFixed(6)),
+      lng: Number(mvj.VehicleLocation.Longitude.toFixed(6)),
+      estimatedTimestamp: new Date(nowMs).toISOString(),
     });
   }
 
-  const activeStops =
-    routeDef.directionalStops?.[dirKey] || (dirKey === '1' ? [...routeDef.stops].reverse() : routeDef.stops);
-  const nextStopIdx = Math.min(
-    activeStops.length - 1,
-    Math.max(1, Math.ceil(currentProgress * (activeStops.length - 1)))
-  );
+  const activeStops = routeDef
+    ? routeDef.directionalStops?.[dirKey] ||
+      (dirKey === '1' ? [...routeDef.stops].reverse() : routeDef.stops)
+    : [];
+  const nextStopIdx =
+    activeStops.length > 0
+      ? Math.min(activeStops.length - 1, Math.max(1, Math.ceil(currentProgress * (activeStops.length - 1))))
+      : 0;
+
   const historicalCalls: SiriHistoricalStopEvent[] = [];
   for (let i = 0; i < nextStopIdx; i++) {
     const st = activeStops[i];
     const stopProgress = i / Math.max(1, activeStops.length - 1);
-    const actualDepMs = nowMs - Math.round((currentProgress - stopProgress) * routeDef.runTimeMinutes * 60000);
+    const actualDepMs = nowMs - Math.round((currentProgress - stopProgress) * runTimeMinutes * 60000);
     const aimedDepMs = actualDepMs + adherenceSec * 1000;
     historicalCalls.push({
       StopPointRef: st.id,
@@ -2383,22 +2451,33 @@ export function generateMonitoredVehicleJourneyTrace(
     });
   }
 
+  const depotId = mvj.Extensions?.OperationalMeta?.DepotId ?? routeDef?.route.depotId ?? 'NYC_MTA';
+  const depotObj = MTA_DEPOTS.find((d) => d.id === depotId);
+  const depotName = mvj.Extensions?.OperationalMeta?.DepotName ?? depotObj?.name ?? depotId;
+
   const absSec = Math.abs(adherenceSec);
   const mins = Math.floor(absSec / 60);
   const secs = absSec % 60;
   const sign = adherenceSec < 0 ? '-' : '+';
   const formattedDeviation = `${sign}${mins}:${secs.toString().padStart(2, '0')} (${
-    adherenceStatus === 'ON_TIME' ? 'On Schedule' : adherenceStatus === 'DELAYED' ? 'Behind Schedule' : 'Ahead of Schedule'
+    adherenceStatus === 'ON_TIME'
+      ? 'On Schedule'
+      : adherenceStatus === 'DELAYED'
+      ? 'Behind Schedule'
+      : 'Ahead of Schedule'
   })`;
 
   return {
     VehicleRef: mvj.VehicleRef,
     LineRef: mvj.LineRef,
-    PublishedLineName: mvj.PublishedLineName,
-    DepotId: mvj.Extensions?.OperationalMeta?.DepotId ?? routeDef.route.depotId,
-    DepotName: mvj.Extensions?.OperationalMeta?.DepotName ?? routeDef.route.depotId,
-    Borough: routeDef.route.borough,
-    RecordedAtTime: activity.RecordedAtTime,
+    PublishedLineName:
+      mvj.PublishedLineName ||
+      routeDef?.route.shortName ||
+      mvj.LineRef.replace(/^MTA\s+(?:NYCT|BC)_/i, ''),
+    DepotId: depotId,
+    DepotName: depotName,
+    Borough: routeDef?.route.borough ?? 'Queens',
+    RecordedAtTime: activity.RecordedAtTime || new Date(nowMs).toISOString(),
     MonitoredVehicleJourney: mvj,
     HistoricalPath: historicalPath,
     ProjectedPath: projectedPath,
@@ -2407,12 +2486,22 @@ export function generateMonitoredVehicleJourneyTrace(
       deviationSeconds: adherenceSec,
       formattedDeviation,
       status: adherenceStatus,
-      headwayTargetMinutes: routeDef.headwayMinutes,
-      actualHeadwayMinutes: Number(
-        Math.max(2, routeDef.headwayMinutes - adherenceSec / 90).toFixed(1)
-      ),
+      headwayTargetMinutes: headwayMinutes,
+      actualHeadwayMinutes: Number(Math.max(2, headwayMinutes - adherenceSec / 90).toFixed(1)),
     },
   };
+}
+
+export function generateMonitoredVehicleJourneyTrace(
+  vehicleRef: string,
+  timestampMs?: number
+): SiriMonitoredJourneyTraceResponse | null {
+  const nowMs = timestampMs ?? Date.now();
+  const vm = generateSiriVehicleMonitoringPayload({ vehicleRef, timestampMs: nowMs });
+  const activity = vm.Siri.ServiceDelivery.VehicleMonitoringDelivery[0]?.VehicleActivity[0];
+  if (!activity) return null;
+
+  return buildMonitoredVehicleJourneyTraceFromActivity(activity, nowMs);
 }
 
 export function generateObaScheduleForRoute(routeId: string): ObaScheduleForRouteEntry | null {

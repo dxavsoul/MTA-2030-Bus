@@ -456,32 +456,11 @@ export const RAW_PRECISION_STREET_PATHS: Record<string, LatLngPoint[]> = {
     { lat: 40.7072, lng: -73.8965 }, // Wyckoff Ave & Palmetto St (Fresh Pond Depot)
   ],
 
-  // B43: Greenpoint Box St - Manhattan Ave - Graham Ave - Tompkins Ave - Kingston Ave - Empire Blvd - Prospect Park Lincoln Rd
-  'MTA NYCT_B43': [
-    { lat: 40.7362, lng: -73.9545 }, // Box St & Manhattan Ave (Greenpoint Terminal)
-    { lat: 40.7303, lng: -73.9542 }, // Manhattan Ave & Greenpoint Ave (Greenpoint Ave G Subway)
-    { lat: 40.7272, lng: -73.9535 }, // Manhattan Ave & Calyer St
-    { lat: 40.7245, lng: -73.9525 }, // Manhattan Ave & Nassau Ave (Nassau Ave G Subway)
-    { lat: 40.7218, lng: -73.9495 }, // Driggs Ave & Humboldt St
-    { lat: 40.7195, lng: -73.9450 }, // Graham Ave & Meeker Ave (BQE Underpass)
-    { lat: 40.7145, lng: -73.9442 }, // Graham Ave & Metropolitan Ave (Graham Ave L Subway)
-    { lat: 40.7115, lng: -73.9440 }, // Graham Ave & Grand St (Grand St L Subway)
-    { lat: 40.7075, lng: -73.9442 }, // Graham Ave & Montrose Ave (Montrose Ave L Subway)
-    { lat: 40.7035, lng: -73.9432 }, // Graham Ave & McKibbin St
-    { lat: 40.7008, lng: -73.9422 }, // Broadway & Flushing Ave (Flushing Ave J/M Subway / Woodhull Hospital)
-    { lat: 40.6966, lng: -73.9425 }, // Tompkins Ave & Myrtle Ave
-    { lat: 40.6928, lng: -73.9445 }, // Tompkins Ave & DeKalb Ave
-    { lat: 40.6885, lng: -73.9452 }, // Tompkins Ave & Lafayette Ave (Von King Park)
-    { lat: 40.6852, lng: -73.9456 }, // Tompkins Ave & Gates Ave
-    { lat: 40.6805, lng: -73.9462 }, // Tompkins Ave & Fulton St (Kingston-Throop C Subway)
-    { lat: 40.6775, lng: -73.9438 }, // Kingston Ave & Atlantic Ave
-    { lat: 40.6735, lng: -73.9432 }, // Kingston Ave & St Marks Ave
-    { lat: 40.6695, lng: -73.9428 }, // Kingston Ave & Eastern Pkwy (Kingston Ave 3 Subway)
-    { lat: 40.6632, lng: -73.9435 }, // Kingston Ave & Empire Blvd
-    { lat: 40.6628, lng: -73.9495 }, // Empire Blvd & Nostrand Ave
-    { lat: 40.6625, lng: -73.9565 }, // Empire Blvd & Bedford Ave
-    { lat: 40.6615, lng: -73.9618 }, // Lincoln Rd & Ocean Ave (Prospect Park B/Q/S Subway Terminal)
-  ],
+  // B43: Official MTA GTFS directional geometry (Lefferts Gardens Prospect Park Lincoln Rd - Empire Blvd - Brooklyn Ave / Throop Ave NB & Tompkins Ave / Kingston Ave SB - Graham Ave - Manhattan Ave - Greenpoint Box St)
+  'MTA NYCT_B43': GTFS_PRECISION_ROUTES['MTA NYCT_B43'].shapePoints['0'],
+
+  // B48: Official MTA GTFS directional geometry (Lefferts Gardens Prospect Park Lincoln Rd - Classon Ave NB / Franklin Ave SB - Lorimer St - Nassau Ave - Greenpoint Meeker Ave & Stewart Ave)
+  'MTA NYCT_B48': GTFS_PRECISION_ROUTES['MTA NYCT_B48'].shapePoints['0'],
 
   // B24: Official MTA GTFS directional geometry (Williamsburg Bridge Plaza - Metropolitan Ave - Kingsland Ave - Meeker Ave - Kosciuszko Bridge / 48 St - Greenpoint Ave Bridge - Greenpoint West St Waterfront Loop)
   'MTA NYCT_B24': GTFS_PRECISION_ROUTES['MTA NYCT_B24'].shapePoints['0'],
@@ -608,6 +587,8 @@ const RAW_DIRECTIONAL_STREET_PATHS: Record<
   'MTA NYCT_Q29': GTFS_PRECISION_ROUTES['MTA NYCT_Q29'].shapePoints,
   'MTA NYCT_Q67': GTFS_PRECISION_ROUTES['MTA NYCT_Q67'].shapePoints,
   'MTA NYCT_B32': GTFS_PRECISION_ROUTES['MTA NYCT_B32'].shapePoints,
+  'MTA NYCT_B43': GTFS_PRECISION_ROUTES['MTA NYCT_B43'].shapePoints,
+  'MTA NYCT_B48': GTFS_PRECISION_ROUTES['MTA NYCT_B48'].shapePoints,
 };
 
 /**
