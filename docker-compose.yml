@@ -9,10 +9,8 @@ services:
         VITE_GOOGLE_MAPS_MAP_ID: ${VITE_GOOGLE_MAPS_MAP_ID:-DEMO_MAP_ID}
     image: metroglass-nyc:latest
     restart: unless-stopped
-    # Bind to localhost by default so Docker does not bypass host firewalls;
-    # set HOST_BIND=0.0.0.0 only when intentionally exposing directly without a reverse proxy.
-    ports:
-      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-3000}:3000"
+    expose:
+      - "3000"
     environment:
       NODE_ENV: production
       PORT: 3000
@@ -34,10 +32,22 @@ services:
     # mem_limit: 512m
     cpus: "1.0"
     labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.metroglass.rule=Host(`${APP_DOMAIN:-mta.miltonxsarmiento.com}`)"
-      - "traefik.http.services.metroglass.loadbalancer.server.port=3000"
-      - "traefik.docker.network=${TRAEFIK_NETWORK:-traefik}"
+      - traefik.enable=true
+      - traefik.docker.network=traefik_network
+
+      # HTTP router
+      - traefik.http.routers.metroglass-nyc.rule=Host(`${APP_DOMAIN:-mta.miltonxsarmiento.com}`)
+      - traefik.http.routers.metroglass-nyc.entrypoints=web
+      - traefik.http.routers.metroglass-nyc.service=metroglass-nyc
+
+      # HTTPS router
+      - traefik.http.routers.metroglass-nyc-secure.rule=Host(`${APP_DOMAIN:-mta.miltonxsarmiento.com}`)
+      - traefik.http.routers.metroglass-nyc-secure.entrypoints=websecure
+      - traefik.http.routers.metroglass-nyc-secure.service=metroglass-nyc
+      - traefik.http.routers.metroglass-nyc-secure.tls=true
+
+      # Traefik service target
+      - traefik.http.services.metroglass-nyc.loadbalancer.server.port=3000
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:3000/api/config/status"]
       interval: 30s
@@ -50,12 +60,9 @@ services:
         max-size: "10m"
         max-file: "3"
     networks:
-      - metroglass-net
-      - traefik_proxy
+      - traefik
 
 networks:
-  metroglass-net:
-    driver: bridge
-  traefik_proxy:
+  traefik:
+    name: traefik_network
     external: true
-    name: ${TRAEFIK_NETWORK:-traefik}
