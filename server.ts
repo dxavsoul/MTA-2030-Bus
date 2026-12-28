@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import {
@@ -43,12 +44,40 @@ function getGaMeasurementId(): string {
   const raw =
     process.env.VITE_GA_MEASUREMENT_ID ||
     process.env.GA_MEASUREMENT_ID ||
+    process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ||
+    process.env.GOOGLE_ANALYTICS_ID ||
     '';
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().replace(/^["']|["']$/g, '');
   if (!/^(G|AW|DC|GT)-[A-Z0-9]+$/i.test(trimmed)) {
     return '';
   }
   return trimmed;
+}
+
+const GOOGLE_TAG_PLACEHOLDER = '<!-- GOOGLE_TAG_PLACEHOLDER -->';
+
+function injectGoogleTag(html: string, measurementId: string): string {
+  if (!measurementId) {
+    return html.replace(GOOGLE_TAG_PLACEHOLDER, '');
+  }
+  if (html.includes('googletagmanager.com/gtag/js')) {
+    return html.replace(GOOGLE_TAG_PLACEHOLDER, '');
+  }
+  const snippet = [
+    '<!-- Google tag (gtag.js) -->',
+    `<script async src="https://www.googletagmanager.com/gtag/js?id=${measurementId}"></script>`,
+    '<script>',
+    '  window.dataLayer = window.dataLayer || [];',
+    '  function gtag(){dataLayer.push(arguments);}',
+    "  gtag('js', new Date());",
+    `  gtag('config', '${measurementId}');`,
+    '</script>',
+  ].join('\n    ');
+
+  if (html.includes(GOOGLE_TAG_PLACEHOLDER)) {
+    return html.replace(GOOGLE_TAG_PLACEHOLDER, snippet);
+  }
+  return html.replace(/<head([^>]*)>/i, `<head$1>\n    ${snippet}`);
 }
 
 function encodePolyline(points: Array<{ lat: number; lng: number }>): string {
@@ -468,26 +497,36 @@ async function startServer() {
         return next();
       }
       try {
-        const fs = await import('fs/promises');
-        let template = await fs.readFile(path.resolve(__dirname, 'index.html'), 'utf-8');
+        let template = await fs.promises.readFile(path.resolve(__dirname, 'index.html'), 'utf-8');
         template = await vite.transformIndexHtml(url, template);
-        res.status(200).set({ 'Content-Type': 'text/html' }).end(template);
+        template = injectGoogleTag(template, getGaMeasurementId());
+        res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(template);
       } catch (e) {
         next(e);
       }
     });
   } else {
     const distPath = path.join(__dirname, 'dist');
-    app.use(express.static(distPath));
+    const rawIndexHtml = fs.readFileSync(path.join(distPath, 'index.html'), 'utf-8');
+    const gaId = getGaMeasurementId();
+    const renderedIndexHtml = injectGoogleTag(rawIndexHtml, gaId);
+
+    // Disable automatic index.html serving so "/" always returns the GA-injected HTML
+    app.use(express.static(distPath, { index: false }));
     app.get('*', (_req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.status(200).set({ 'Content-Type': 'text/html; charset=utf-8' }).send(renderedIndexHtml);
     });
   }
 
   const server = app.listen(port, host, () => {
+    const gaId = getGaMeasurementId();
     console.log(`  ➜  Local:   http://localhost:${port}/`);
     console.log(`  ➜  Network: http://${host}:${port}/`);
-    console.log(`MTA Bus 2030 server ready on http://${host}:${port}`);
+    console.log(
+      `MTA Bus 2030 server ready on http://${host}:${port}${
+        gaId ? ` (GA4: ${gaId})` : ' (GA4: not configured)'
+      }`
+    );
   });
 
   server.on('error', (err: NodeJS.ErrnoException) => {

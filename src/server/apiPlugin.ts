@@ -35,8 +35,10 @@ function getGaMeasurementId(): string {
   const raw =
     process.env.VITE_GA_MEASUREMENT_ID ||
     process.env.GA_MEASUREMENT_ID ||
+    process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ||
+    process.env.GOOGLE_ANALYTICS_ID ||
     '';
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().replace(/^["']|["']$/g, '');
   if (!/^(G|AW|DC|GT)-[A-Z0-9]+$/i.test(trimmed)) {
     return '';
   }

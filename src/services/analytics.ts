@@ -10,6 +10,7 @@ declare global {
 const GA_ID_PATTERN = /^(G|AW|DC|GT)-[A-Z0-9]+$/i;
 
 let initializedMeasurementId: string | null = null;
+let lastTrackedPath: string | null = null;
 
 export function isValidGaMeasurementId(id?: string | null): id is string {
   if (!id) return false;
@@ -17,9 +18,9 @@ export function isValidGaMeasurementId(id?: string | null): id is string {
 }
 
 /**
- * Dynamically initializes Google Analytics 4 (gtag.js) once a valid
- * measurement ID (e.g. G-XXXXXXXXXX) is provided via build-time Vite env
- * or runtime `/api/config/status`. Safely no-ops when unconfigured.
+ * Dynamically initializes Google Analytics 4 (gtag.js) if it wasn't already
+ * injected into <head> by the server or Vite build. Safely no-ops when unconfigured
+ * or already initialized in <head>.
  */
 export function initGoogleAnalytics(measurementId?: string | null): boolean {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -44,8 +45,18 @@ export function initGoogleAnalytics(measurementId?: string | null): boolean {
     };
   }
 
-  // Inject gtag.js script once
-  const scriptId = 'metroglass-ga4-script';
+  // If server.ts or Vite already injected the official Google tag in <head>,
+  // don't inject a second script or double-fire the initial page_view.
+  const existingTag = document.querySelector<HTMLScriptElement>(
+    'script[src*="googletagmanager.com/gtag/js"]'
+  );
+  if (existingTag) {
+    lastTrackedPath = window.location.pathname + window.location.search;
+    return true;
+  }
+
+  // Fallback client-side injection when running without server HTML injection
+  const scriptId = 'mta-bus-2030-ga4-script';
   if (!document.getElementById(scriptId)) {
     const script = document.createElement('script');
     script.id = scriptId;
@@ -54,10 +65,12 @@ export function initGoogleAnalytics(measurementId?: string | null): boolean {
     document.head.appendChild(script);
   }
 
+  const initialPath = window.location.pathname + window.location.search;
+  lastTrackedPath = initialPath;
   window.gtag('js', new Date());
   window.gtag('config', trimmed, {
     send_page_view: true,
-    page_path: window.location.pathname + window.location.search,
+    page_path: initialPath,
     page_title: document.title,
   });
 
@@ -68,6 +81,10 @@ export function trackPageView(path: string, title?: string): void {
   if (typeof window === 'undefined' || !window.gtag || !initializedMeasurementId) {
     return;
   }
+  if (lastTrackedPath === path) {
+    return;
+  }
+  lastTrackedPath = path;
   window.gtag('event', 'page_view', {
     page_path: path,
     page_title: title || document.title,
